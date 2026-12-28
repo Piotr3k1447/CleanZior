@@ -1,0 +1,334 @@
+#![windows_subsystem = "windows"]
+use cleaner_core::{engine::{Counters, Engine, Item}, finder::{inside, Finder, Found, Progress}, paths::AppPaths, registry::{Leftover, Registry}, safemode, win};
+use serde_json::{json, Value};
+use std::{collections::HashSet, path::PathBuf, os::windows::process::CommandExt, process::Command, sync::{atomic::{AtomicBool, AtomicUsize, Ordering::*}, Arc, Mutex}, thread, time::{Duration, Instant}};
+use tao::{dpi::LogicalSize, event::{Event, WindowEvent}, event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy}, platform::windows::{IconExtWindows, WindowExtWindows}, window::{Icon, Theme, WindowBuilder}};
+use wry::{WebContext, WebViewBuilder};
+
+enum Msg { Js(Value), Exit }
+const ASK_SAFE: &str = "--zapytaj-tryb-awaryjny";
+const ASK_REG: &str = "--rejestr";
+
+struct State {
+    eng: Engine,
+    items: Mutex<Vec<Item>>,
+    busy: AtomicBool,
+    run: Mutex<Option<Arc<Vec<Counters>>>>,
+    out: EventLoopProxy<Msg>,
+    drives: Vec<(String, String)>,
+    found: Mutex<Found>,
+    finding: Mutex<Option<Arc<Progress>>>,
+    hwnd: isize,
+    /** strona okna wczytała się i działa */ ready: AtomicBool,
+    ask_safe: AtomicBool,
+    ask_reg: AtomicBool,
+    reg: Registry,
+    backup: Mutex<Option<PathBuf>>,
+}
+
+fn js_reg(v: &[Leftover]) -> Value {
+    json!(v.iter().map(|l| json!({"key": l.key, "value": l.value, "what": l.what, "label": l.label, "size": l.size, "admin": l.admin})).collect::<Vec<_>>())
+}
+
+fn js_found(f: &Found, ms: u64) -> Value {
+    let t = |u: i64| (u - 116_444_736_000_000_000) / 10_000;
+    json!({"type": "found", "ms": ms, "stopped": f.stopped, "more": f.groups.len().saturating_sub(300),
+        "entries": f.entries.iter().take(6000).map(|e| json!([e.path, e.dir, e.size, e.files, t(e.used), t(e.bulk), e.unit])).collect::<Vec<_>>(),
+        "groups": f.groups.iter().take(300).map(|g| json!([g.dir, g.size, g.copies.iter().map(|c| json!([c.path, t(c.used)])).collect::<Vec<_>>()])).collect::<Vec<_>>()})
+}
+
+impl State {
+    fn send(&self, v: Value) { let _ = self.out.send_event(Msg::Js(v)); }
+    fn disk(&self) -> Value { let (t, f) = win::disk(&self.eng.paths.drive_str()); json!({"total": t, "free": f}) }
+
+    fn drives(&self) -> Value {
+        json!(self.drives.iter().map(|(d, l)| { let (t, f) = win::disk(d); json!({"path": d, "label": l, "total": t, "free": f}) }).collect::<Vec<_>>())
+    }
+    fn finder(&self) -> Finder<'_> {
+        let own = std::env::current_exe().ok().and_then(|e| e.parent().map(|p| p.to_string_lossy().into_owned())).unwrap_or_default();
+        Finder { paths: &self.eng.paths, limits: Default::default(), own_dir: own }
+    }
+
+    fn find(&self, roots: Vec<String>) {
+        let roots: Vec<String> = roots.into_iter().filter(|r| self.drives.iter().any(|d| d.0 == *r)).collect();
+        let pr = Arc::new(Progress::default());
+        *self.finding.lock().unwrap() = Some(pr.clone());
+        let t = Instant::now();
+        let finished = AtomicBool::new(false);
+        let found = thread::scope(|sc| {
+            sc.spawn(|| while !finished.load(Relaxed) {
+                self.send(json!({"type": "finding", "files": pr.files.load(Relaxed), "done": pr.done.load(Relaxed), "todo": pr.todo.load(Relaxed)}));
+                thread::sleep(Duration::from_millis(100));
+            });
+            let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.finder().find(&roots, &pr)));
+            finished.store(true, Relaxed);
+            r
+        });
+        *self.finding.lock().unwrap() = None;
+        let Ok(found) = found else { self.send(json!({"type": "error"})); return };
+        self.send(js_found(&found, t.elapsed().as_millis() as u64));
+        *self.found.lock().unwrap() = found;
+    }
+
+    /// Przenosi zaznaczone pliki i foldery do Kosza.
+    fn recycle(&self, picks: Vec<(String, bool)>) {
+        let cs: Arc<Vec<Counters>> = Arc::new(picks.iter().map(|_| Counters::default()).collect());
+        *self.run.lock().unwrap() = Some(cs.clone());
+        let t = Instant::now();
+        let finished = AtomicBool::new(false);
+        let current = AtomicUsize::new(0);
+        let total = |f: fn(&Counters) -> u64| cs.iter().map(f).sum::<u64>();
+        let mut found = self.found.lock().unwrap();
+        let res = thread::scope(|sc| {
+            sc.spawn(|| while !finished.load(Relaxed) {
+                let n = current.load(Relaxed);
+                self.send(json!({"type": "progress", "freed": total(|c| c.freed.load(Relaxed)), "files": total(|c| c.deleted.load(Relaxed)), "checked": total(|c| c.checked.load(Relaxed)),
+                    "index": n, "count": picks.len(), "name": picks[n].0}));
+                thread::sleep(Duration::from_millis(100));
+            });
+            let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.finder().recycle(&found, &picks, &cs, self.hwnd, |n| current.store(n, Relaxed))));
+            finished.store(true, Relaxed);
+            r
+        });
+        *self.run.lock().unwrap() = None;
+        let Ok(res) = res else { self.send(json!({"type": "error"})); return };
+        let gone: Vec<&String> = picks.iter().zip(&res).filter(|(_, r)| r.is_ok()).map(|(p, _)| &p.0).collect();
+        for g in &gone {
+            let Some(e) = found.entries.iter().find(|e| e.path == **g).cloned() else { continue };
+            for p in found.entries.iter_mut().filter(|p| p.dir && p.path != e.path && inside(&e.path, &p.path)) { p.size = p.size.saturating_sub(e.size); p.files = p.files.saturating_sub(e.files); }
+        }
+        found.entries.retain(|e| !gone.iter().any(|g| inside(&e.path, g)));
+        for g in &mut found.groups { g.copies.retain(|c| !gone.iter().any(|x| inside(&c.path, x) || inside(x, &c.path))); }
+        found.groups.retain(|g| g.copies.len() > 1);
+        let paths: Vec<String> = gone.iter().map(|g| g.to_string()).collect();
+        self.send(js_found(&found, 0));
+        let reg = self.leftovers(paths);
+        let results: Vec<Value> = picks.iter().zip(&res).zip(cs.iter()).map(|((p, r), c)| json!({"name": p.0, "freed": c.freed.load(Relaxed), "failed": 0, "skipped": r.as_ref().err()})).collect();
+        self.send(json!({"type": "done", "moved": true, "results": results, "freed": total(|c| c.freed.load(Relaxed)), "files": total(|c| c.deleted.load(Relaxed)),
+            "registry": reg, "stopped": cs.iter().any(|c| c.stop.load(Relaxed)), "ms": t.elapsed().as_millis() as u64, "disk": self.disk()}));
+    }
+
+    /// Jedna operacja naraz.
+    fn spawn(self: &Arc<Self>, f: impl FnOnce(&State) + Send + 'static) {
+        if self.busy.swap(true, SeqCst) { return; }
+        let s = self.clone();
+        thread::spawn(move || {
+            if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(&s))).is_err() { s.send(json!({"type": "error"})); }
+            s.busy.store(false, SeqCst);
+        });
+    }
+
+    fn scan(&self) {
+        let t = Instant::now();
+        let items = self.eng.analyze();
+        let ms = t.elapsed().as_millis() as u64;
+        let pr = win::processes();
+        let list: Vec<Value> = items.iter().enumerate().map(|(id, i)| json!({
+            "id": id, "group": i.group, "name": i.name, "desc": i.desc, "safe": i.safe, "admin": i.admin, "bin": i.bin.is_some(),
+            "size": i.size, "files": i.files, "top": i.top, "running": Engine::running(i, &pr) })).collect();
+        *self.items.lock().unwrap() = items;
+        self.send(json!({"type": "scan", "items": list, "ms": ms, "disk": self.disk(), "drives": self.drives(), "admin": win::is_admin(), "safemode": win::safe_mode(), "askReg": self.ask_reg.swap(false, Relaxed), "askSafe": self.ask_safe.swap(false, Relaxed)}));
+    }
+
+    fn clean(&self, ids: HashSet<usize>) {
+        let items: Vec<(usize, Item)> = self.items.lock().unwrap().iter().cloned().enumerate().filter(|(i, _)| ids.contains(i)).collect();
+        let cs: Arc<Vec<Counters>> = Arc::new(items.iter().map(|_| Counters::default()).collect());
+        *self.run.lock().unwrap() = Some(cs.clone());
+        let t = Instant::now();
+        let finished = AtomicBool::new(false);
+        let current = Mutex::new((0usize, String::new()));
+        let total = |f: fn(&Counters) -> u64| cs.iter().map(f).sum::<u64>();
+        let mut results = vec![];
+        thread::scope(|sc| {
+            sc.spawn(|| while !finished.load(Relaxed) {
+                let (n, name) = current.lock().unwrap().clone();
+                self.send(json!({"type": "progress", "freed": total(|c| c.freed.load(Relaxed)), "files": total(|c| c.deleted.load(Relaxed)), "index": n, "count": items.len(), "name": name}));
+                thread::sleep(Duration::from_millis(70));
+            });
+            for (n, (id, it)) in items.iter().enumerate() {
+                let c = &cs[n];
+                if c.stop.load(Relaxed) { break; }
+                *current.lock().unwrap() = (n, it.name.clone());
+                let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.eng.clean(it, c))).unwrap_or(Err("nieoczekiwany błąd".into()));
+                results.push(json!({"id": id, "name": it.name, "freed": c.freed.load(Relaxed), "failed": c.failed.load(Relaxed), "skipped": r.err()}));
+            }
+            finished.store(true, Relaxed);
+        });
+        let stopped = cs.iter().any(|c| c.stop.load(Relaxed));
+        *self.run.lock().unwrap() = None;
+        let gone = items.iter().flat_map(|(_, i)| i.top.iter().map(|t| t.0.clone()).chain(i.targets.iter().filter(|t| !t.contents).map(|t| t.path.to_string_lossy().into_owned()))).collect();
+        let reg = self.leftovers(gone);
+        self.items.lock().unwrap().clear(); // po czyszczeniu potrzebna jest nowa analiza
+        self.send(json!({"type": "done", "results": results, "freed": total(|c| c.freed.load(Relaxed)), "files": total(|c| c.deleted.load(Relaxed)),
+            "stopped": stopped, "registry": reg, "ms": t.elapsed().as_millis() as u64, "disk": self.disk()}));
+    }
+
+    fn gone_file(&self) -> PathBuf { self.eng.paths.local.join("Cleaner").join("usuniete.json") }
+    /// Usunięte ścieżki, o których wpisy w rejestrze jeszcze nie zapytaliśmy do końca.
+    fn gone(&self) -> Vec<String> { std::fs::read(self.gone_file()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default() }
+    fn set_gone(&self, v: &[String]) {
+        let f = self.gone_file();
+        if v.is_empty() { let _ = std::fs::remove_file(f); return; }
+        let _ = std::fs::create_dir_all(f.parent().unwrap());
+        let _ = std::fs::write(f, json!(v).to_string());
+    }
+    /// Po czyszczeniu: co zostało w rejestrze po usuniętych rzeczach. Pusta lista, gdy nic.
+    fn leftovers(&self, new: Vec<String>) -> Value {
+        let mut all = self.gone();
+        for p in new { if !all.contains(&p) { all.push(p); } }
+        all.retain(|p| win::stat(&win::long(std::path::Path::new(p))).is_none());
+        let found = self.reg.find(&all);
+        self.set_gone(if found.is_empty() { &[] } else { &all });
+        js_reg(&found)
+    }
+    fn reg_clean(&self, picks: Vec<(String, Option<String>)>) {
+        let dir = self.eng.paths.local.join("Cleaner").join("Kopie rejestru");
+        let r = self.reg.remove(&self.gone(), &picks, &dir, &win::stamp());
+        self.send(match r {
+            Ok((file, ok, bad)) => {
+                self.set_gone(&[]);
+                let v = json!({"type": "regdone", "removed": js_reg(&ok), "failed": js_reg(&bad), "backup": file.to_string_lossy()});
+                *self.backup.lock().unwrap() = Some(file);
+                v
+            }
+            Err(e) => json!({"type": "regdone", "error": e}),
+        });
+    }
+
+    /// Restart w trybie awaryjnym, dopiero po potwierdzeniu w oknie.
+    fn safe_restart(&self) {
+        let exe = std::env::current_exe().map(|e| e.to_string_lossy().into_owned()).unwrap_or_default();
+        let r = if win::is_admin() { safemode::enter(&mut safemode::Real, &exe) } else { Err("Potrzebne są uprawnienia administratora.".into()) };
+        self.send(json!({"type": "restart", "error": r.err()}));
+    }
+
+    /// Gdy okno nie działa (np. w trybie awaryjnym), zostają zwykłe okienka Windows i tylko zalecane pozycje.
+    fn plain(&self) {
+        let gb = |n: u64| format!("{:.1} GB", n as f64 / (1u64 << 30) as f64).replace('.', ",");
+        let admin = win::is_admin();
+        let items: Vec<Item> = self.eng.analyze().into_iter().filter(|i| i.safe && (admin || !i.admin)).collect();
+        if items.is_empty() { win::message("Pełne okno programu nie działa w tym trybie. Nie znalazłem niczego zalecanego do usunięcia.", false); return; }
+        let mut list: Vec<&Item> = items.iter().collect();
+        list.sort_by_key(|i| std::cmp::Reverse(i.size));
+        let names: Vec<String> = list.iter().map(|i| format!("{}: {}", i.name, gb(i.size))).collect();
+        let sum = items.iter().map(|i| i.size).sum();
+        if !win::message(&format!("Pełne okno programu nie działa w tym trybie, ale mogę usunąć zalecane pozycje ({}):\n\n{}\n\nUsunąć je na stałe?", gb(sum), names.join("\n")), true) { return; }
+        let c = Counters::default();
+        let skipped = items.iter().filter(|i| self.eng.clean(i, &c).is_err()).count();
+        win::message(&format!("Gotowe. Zwolniono {}. Pominięte pozycje: {skipped}. Następny restart uruchomi normalny Windows.", gb(c.freed.load(Relaxed))), false);
+    }
+
+    fn handle(self: &Arc<Self>, body: &str) {
+        self.ready.store(true, Relaxed);
+        let Ok(v) = serde_json::from_str::<Value>(body) else { return };
+        let ids = || v["ids"].as_array().map(|a| a.iter().filter_map(|x| x.as_u64().map(|n| n as usize)).collect::<HashSet<_>>()).unwrap_or_default();
+        match v["cmd"].as_str().unwrap_or("") {
+            "scan" => self.spawn(|s| s.scan()),
+            "clean" => { let ids = ids(); if !ids.is_empty() { self.spawn(move |s| s.clean(ids)); } }
+            "running" => {
+                let pr = win::processes();
+                let r: Vec<Value> = self.items.lock().unwrap().iter().enumerate().map(|(i, it)| json!([i, Engine::running(it, &pr)])).collect();
+                self.send(json!({"type": "running", "running": r}));
+            }
+            "stop" => {
+                if let Some(c) = &*self.run.lock().unwrap() { c.iter().for_each(|c| c.stop.store(true, Relaxed)); }
+                if let Some(p) = &*self.finding.lock().unwrap() { p.stop.store(true, Relaxed); }
+            }
+            "find" => {
+                let r: Vec<String> = v["roots"].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_owned)).collect()).unwrap_or_default();
+                if !r.is_empty() { self.spawn(move |s| s.find(r)); }
+            }
+            "recycle" => {
+                let p: Vec<(String, bool)> = v["picks"].as_array().map(|a| a.iter().filter_map(|x| Some((x[0].as_str()?.to_owned(), x[1].as_bool()?))).collect()).unwrap_or_default();
+                if !p.is_empty() { self.spawn(move |s| s.recycle(p)); }
+            }
+            "show" => {
+                let p = v["path"].as_str().unwrap_or("");
+                let known = self.found.try_lock().is_ok_and(|f| f.entries.iter().any(|e| e.path == p) || f.groups.iter().any(|g| g.copies.iter().any(|c| c.path == p)));
+                if known { let _ = Command::new("explorer.exe").raw_arg(format!("/select,\"{p}\"")).spawn(); }
+            }
+            "open" => {
+                let i = v["id"].as_u64().unwrap_or(u64::MAX) as usize;
+                let path = self.items.lock().unwrap().get(i).and_then(|it| if it.bin.is_some() { Some("shell:RecycleBinFolder".into()) }
+                    else { it.top.first().map(|t| format!("/select,\"{}\"", t.0)) });
+                if let Some(p) = path { let _ = Command::new("explorer.exe").raw_arg(p).spawn(); }
+            }
+            "regcheck" => self.spawn(|s| { let v = s.leftovers(vec![]); s.send(json!({"type": "reg", "registry": v})); }),
+            "regskip" => self.set_gone(&[]),
+            "regclean" => {
+                let p: Vec<(String, Option<String>)> = v["picks"].as_array().map(|a| a.iter().filter_map(|x| Some((x[0].as_str()?.to_owned(), x[1].as_str().map(str::to_owned)))).collect()).unwrap_or_default();
+                if !p.is_empty() { self.spawn(move |s| s.reg_clean(p)); }
+            }
+            "backup" => if let Some(f) = &*self.backup.lock().unwrap() { let _ = Command::new("explorer.exe").raw_arg(format!("/select,\"{}\"", f.display())).spawn(); },
+            "safe" => self.spawn(|s| s.safe_restart()),
+            "normal" => self.spawn(|s| { use safemode::System; let r = safemode::Real.restart(); s.send(json!({"type": "restart", "error": r.err()})); }),
+            "admin" => if !self.busy.load(SeqCst) && win::relaunch_admin(if v["safe"] == true { ASK_SAFE } else if v["reg"] == true { ASK_REG } else { "" }) { let _ = self.out.send_event(Msg::Exit); },
+            #[cfg(debug_assertions)]
+            "log" => if let Ok(f) = std::env::var("CLEANER_TEST_LOG") { let _ = std::fs::write(f, v["text"].as_str().unwrap_or("")); },
+            _ => {}
+        }
+    }
+}
+
+fn main() {
+    let Some(paths) = AppPaths::real() else { return };
+    let data = paths.local.join("Cleaner").join("WebView2");
+    #[allow(unused_mut)]
+    let (mut paths, mut drives, mut reg) = (paths, win::drives(), Registry::real());
+    // Wersja deweloperska potrafi działać na sztucznym profilu zamiast na prawdziwym dysku.
+    #[cfg(debug_assertions)]
+    if let Ok(r) = std::env::var("CLEANER_TEST_ROOT") {
+        let r = std::path::PathBuf::from(r);
+        paths = AppPaths::new(r.clone(), r.join("L"), r.join("R"), r.join("w"), r.join("pd"), r.join("sys"), false);
+        reg = Registry::fake(r"Software\CleanerTest-okno");
+        drives = vec![(r.to_string_lossy().into_owned(), "test".into())];
+    }
+    let el = EventLoopBuilder::<Msg>::with_user_event().build();
+    let mut wb = WindowBuilder::new().with_title(cleaner_core::NAME).with_theme(Some(Theme::Dark))
+        .with_inner_size(LogicalSize::new(1120.0, 760.0)).with_min_inner_size(LogicalSize::new(900.0, 600.0)).with_background_color((14, 17, 22, 255));
+    if let Ok(i) = Icon::from_resource(1, None) { wb = wb.with_window_icon(Some(i)); }
+    let window = wb.build(&el).expect("okno");
+    // Okno testu nie przeszkadza na ekranie i nie przyjmuje kliknięć.
+    #[cfg(debug_assertions)]
+    if std::env::var_os("CLEANER_TEST_ROOT").is_some() {
+        window.set_outer_position(tao::dpi::PhysicalPosition::new(-9000, 100));
+        let _ = window.set_ignore_cursor_events(true);
+    }
+    let st = Arc::new(State { eng: Engine { paths }, items: Mutex::default(), busy: AtomicBool::new(false), run: Mutex::new(None), out: el.create_proxy(), drives, found: Mutex::default(), finding: Mutex::new(None), hwnd: window.hwnd() as isize, ready: AtomicBool::new(false), ask_safe: AtomicBool::new(std::env::args().any(|a| a == ASK_SAFE)),
+        ask_reg: AtomicBool::new(std::env::args().any(|a| a == ASK_REG)), reg, backup: Mutex::new(None) });
+    let h = st.clone();
+    let mut ctx = WebContext::new(Some(data));
+    let builder = WebViewBuilder::new_with_web_context(&mut ctx);
+    // Tylko wersja deweloperska: skrypt testu interfejsu.
+    #[cfg(debug_assertions)]
+    let builder = match std::env::var("CLEANER_TEST_JS").ok().and_then(|f| std::fs::read_to_string(f).ok()) { Some(j) => builder.with_initialization_script(j), None => builder };
+    let view = builder
+        .with_background_color((14, 17, 22, 255))
+        .with_html(include_str!("../ui/index.html"))
+        .with_navigation_handler(|u| u.starts_with("about:") || u.starts_with("data:text/html"))
+        .with_ipc_handler(move |r| h.handle(r.body()))
+        .build(&window);
+    // Sprzątamy wpis startowy po poprzednim trybie awaryjnym.
+    if win::is_admin() { thread::spawn(|| safemode::cleanup(&mut safemode::Real)); }
+    #[allow(unused_mut)]
+    let mut broken = view.is_err();
+    #[cfg(debug_assertions)]
+    { broken |= std::env::var_os("CLEANER_TEST_PLAIN").is_some(); }
+    if broken { window.set_visible(false); st.plain(); return; }
+    let view = view.unwrap();
+    if win::safe_mode() {
+        let s = st.clone();
+        thread::spawn(move || {
+            thread::sleep(Duration::from_secs(25));
+            if !s.ready.load(Relaxed) { s.plain(); let _ = s.out.send_event(Msg::Exit); }
+        });
+    }
+    el.run(move |ev, _, flow| {
+        *flow = ControlFlow::Wait;
+        match ev {
+            Event::UserEvent(Msg::Js(v)) => { let _ = view.evaluate_script(&format!("window.__on({v})")); }
+            Event::UserEvent(Msg::Exit) | Event::WindowEvent { event: WindowEvent::CloseRequested, .. } => *flow = ControlFlow::Exit,
+            _ => {}
+        }
+    });
+}

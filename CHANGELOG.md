@@ -1,0 +1,29 @@
+# Lista zmian
+
+Pierwsze wydanie to 1.0.0. Wersje 0.x opisują wcześniejsze etapy pracy i nie były wydane.
+
+## 1.0.0 (2026-12-28)
+
+- Nowa nazwa CleanZior, logo i ikona.
+- Pierwsze wydanie na GitHubie.
+- Folder nazwany tak jak konto w Windows nie jest proponowany do usunięcia w całości, niezależnie od nazwy konta.
+
+## 0.4.0
+
+- Pytanie o wpisy w rejestrze po usuniętych rzeczach, z rozmiarem i kopią zapasową.
+
+## 0.3.0
+
+- Gry i programy są pokazywane jako cały folder, nigdy w częściach.
+- Uruchamianie w trybie awaryjnym Windows.
+
+## 0.2.0
+
+- Analiza innych dysków.
+- Duże i rzadko używane pliki oraz foldery.
+- Duplikaty plików i folderów, przenoszone do Kosza.
+
+## 0.1.0
+
+- Analiza i czyszczenie plików tymczasowych, cache, logów i pozostałości narzędzi AI.
+- Silnik w języku Rust.

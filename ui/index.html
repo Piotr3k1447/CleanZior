@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="pl"><head><meta charset="utf-8"><title>CleanZior</title>
+<style>
+:root{--bg:#0e1116;--panel:#141922;--row:#171d27;--hover:#1c2430;--line:#242d3a;--text:#e8edf4;--dim:#93a0b2;--mint:#4fe3a8;--mint-ink:#06231a;--amber:#f5b95c;--red:#ff7b72}
+*{box-sizing:border-box}html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--text);font:14px/1.45 "Segoe UI Variable Text","Segoe UI",sans-serif;display:grid;grid-template-columns:340px 1fr;overflow:hidden;user-select:none}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
+button:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid var(--mint);outline-offset:2px}
+[hidden]{display:none!important}
+.num{font-variant-numeric:tabular-nums}
+aside{background:var(--panel);border-right:1px solid var(--line);padding:28px 28px 24px;display:flex;flex-direction:column;min-height:0;overflow:auto}
+h1{font-size:17px;font-weight:400;margin:0;color:var(--dim);display:flex;align-items:center;gap:10px}h1 b{font-weight:700;color:var(--text)}h1 .z{color:var(--mint)}.brand{display:grid;line-height:1.2}.brand small{font-size:12px;color:var(--dim)}h1 svg{width:36px;height:36px;fill:none;stroke-width:6.5;stroke-linecap:round;stroke-linejoin:round;flex:none}h1 i{font:12px inherit;font-style:normal;color:var(--amber)}h1 i:empty{display:none}
+.ring{position:relative;width:236px;height:236px;margin:26px auto 22px;flex:none}
+.ring svg{width:100%;height:100%;transform:rotate(-90deg)}
+.ring circle{fill:none;stroke-width:14}
+.ring .c0{stroke:#232c39}.ring .c1{stroke:#51617a}.ring .c2{stroke:var(--mint)}
+.ring .c1,.ring .c2{transition:stroke-dasharray .45s ease,stroke-dashoffset .45s ease}
+.mid{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+.mid b{font:600 44px/1 "Segoe UI Variable Display","Segoe UI",sans-serif;letter-spacing:-.02em}
+.mid span{color:var(--dim);margin-top:8px;max-width:150px}
+.busy .ring svg{animation:spin 1.3s linear infinite}@keyframes spin{to{transform:rotate(270deg)}}
+.legend{display:grid;grid-template-columns:auto 1fr auto;gap:7px 10px;align-items:center;margin:0 0 20px}
+.legend i{width:10px;height:10px;border-radius:3px}.legend span{color:var(--dim)}
+.grow{flex:1}
+.primary{background:var(--mint);color:var(--mint-ink);font-weight:650;font-size:16px;border-radius:12px;padding:15px;width:100%;transition:filter .15s}
+.primary:hover{filter:brightness(1.08)}.primary:disabled{background:#26303d;color:#77859a;cursor:default;filter:none}
+.ghost{color:var(--dim);border-radius:10px;padding:10px 14px}.ghost:hover:not(:disabled){background:var(--hover);color:var(--text)}.ghost:disabled{opacity:.45;cursor:default}
+aside .ghost{width:100%;margin-top:8px}
+main{display:flex;flex-direction:column;min-width:0;min-height:0}
+.bar{display:flex;align-items:center;gap:4px;padding:20px 28px 12px}.bar p{margin:0;flex:1;color:var(--dim)}
+.admin{margin:0 28px 10px;padding:11px 16px;border:1px solid var(--line);border-radius:12px;display:flex;align-items:center;gap:12px;color:var(--dim)}
+.admin span{flex:1}.admin button{color:var(--mint);font-weight:600;padding:4px 6px;border-radius:6px}
+.list{overflow:auto;padding:0 28px 28px;flex:1}
+.list::-webkit-scrollbar,aside::-webkit-scrollbar{width:10px}.list::-webkit-scrollbar-thumb,aside::-webkit-scrollbar-thumb{background:#2b3544;border-radius:9px;border:2px solid var(--bg)}
+h2{font-size:14px;font-weight:600;display:flex;justify-content:space-between;margin:22px 2px 8px}h2 span{color:var(--dim);font-weight:400}
+.item{background:var(--row);border-radius:12px;margin-bottom:6px}
+.item:hover{background:var(--hover)}
+.head{display:grid;grid-template-columns:20px 1fr auto 28px;gap:14px;align-items:center;padding:12px 12px 12px 16px;cursor:pointer}
+.off .head>div,.off .size{opacity:.5}
+.name{font-weight:550;overflow-wrap:anywhere}.tags{display:inline-flex;gap:6px;margin-left:8px;vertical-align:1px}
+.tag{font-size:12px;border-radius:6px;padding:1px 7px;font-weight:400;white-space:nowrap;color:var(--amber);background:#f5b95c1c}
+.size{font-weight:600;white-space:nowrap}
+.head>button{width:28px;height:28px;border-radius:7px;color:var(--dim);display:grid;place-items:center}.head>button:hover{background:#2a3444;color:var(--text)}
+.head svg{width:14px;transition:transform .15s}.open .head svg{transform:rotate(180deg)}
+input[type=checkbox]{appearance:none;width:20px;height:20px;margin:0;border:1.5px solid #46546a;border-radius:6px;cursor:pointer;display:grid;place-items:center}
+input:checked{background:var(--mint);border-color:var(--mint)}input:checked::after{content:"";width:5px;height:10px;border:solid var(--mint-ink);border-width:0 2.2px 2.2px 0;transform:translateY(-1px) rotate(45deg)}
+input:disabled{opacity:.4;cursor:default}
+.more{padding:0 16px 14px 50px;color:var(--dim)}.more p{margin:0 0 8px;max-width:64ch}
+.path{display:flex;gap:14px;font-size:12.5px;padding:2px 0}.path span:first-child{flex:1;min-width:0;overflow-wrap:anywhere;user-select:text}
+.link{color:var(--mint);padding:0;margin-top:8px}.link:hover{text-decoration:underline}
+.empty{flex:1;display:grid;place-content:center;text-align:center;color:var(--dim);padding:40px}.empty b{display:block;color:var(--text);font-size:20px;font-weight:600;margin-bottom:6px}
+.prog{height:8px;border-radius:9px;background:#232c39;overflow:hidden;width:min(420px,50vw);margin:20px auto 12px}.prog i{display:block;height:100%;background:var(--mint);width:0;transition:width .15s linear}
+.done{overflow:auto;padding:36px 28px;flex:1}.done h3{font-size:26px;margin:0 0 6px;font-weight:600}.done>p{color:var(--dim);margin:0 0 22px}
+.res{display:flex;gap:16px;padding:10px 2px;border-bottom:1px solid var(--line)}.res div{flex:1}.res small{display:block;color:var(--amber);font-size:12.5px}
+dialog{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:18px;padding:26px;width:min(520px,90vw);max-height:84vh}
+dialog::backdrop{background:#070a0ecc}dialog h3{margin:0 0 8px;font-size:20px;font-weight:600}dialog p{color:var(--dim);margin:0 0 14px}
+.box{background:var(--row);border-radius:12px;padding:12px 16px;margin-bottom:14px;max-height:230px;overflow:auto}.box strong{display:block;font-weight:600;margin-bottom:6px}
+.box div{display:flex;gap:12px;color:var(--dim);padding:2px 0}.box div span:first-child{flex:1;overflow-wrap:anywhere}.warn strong{color:var(--amber)}
+.acts{display:flex;gap:10px;justify-content:flex-end}.acts .primary{width:auto;padding:11px 22px;font-size:14px}
+@media(max-height:690px){.ring{width:190px;height:190px;margin:14px auto}.mid b{font-size:36px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+nav{display:flex;gap:4px;padding:18px 28px 0;border-bottom:1px solid var(--line)}nav button{padding:8px 14px 12px;color:var(--dim);border-bottom:2px solid transparent;margin-bottom:-1px}nav button:hover:not(:disabled){color:var(--text)}nav button[aria-selected=true]{color:var(--text);font-weight:600;border-color:var(--mint)}nav button:disabled{cursor:default}
+select{font:inherit;color:var(--text);background:var(--row);border:1px solid var(--line);border-radius:9px;padding:7px 10px}
+.drives{padding:24px 28px;overflow:auto;flex:1}.drives h3{font-size:20px;margin:0 0 6px;font-weight:600}.drives>p{color:var(--dim);margin:0 0 18px;max-width:66ch}
+.drv{display:grid;grid-template-columns:20px 1fr auto;gap:6px 14px;align-items:center;background:var(--row);border-radius:12px;padding:14px 16px;margin-bottom:6px;cursor:pointer}.drv:hover{background:var(--hover)}.drv .cap{grid-column:2/4;height:6px;border-radius:6px;background:#232c39;overflow:hidden}.drv .cap i{display:block;height:100%;background:#51617a}
+.where{display:block;color:var(--dim);font-size:12.5px;font-weight:400;overflow-wrap:anywhere}.kids{padding:0 0 6px 34px}.kids .item{background:none;margin:0}.kids .item:hover{background:#ffffff08}
+.note{color:var(--dim);padding:8px 2px}.copy{display:grid;grid-template-columns:20px 1fr auto;gap:14px;align-items:center;padding:8px 16px;cursor:pointer}.copy .link,.one{margin:0;font-size:12.5px}.gh{display:flex;gap:14px;padding:12px 16px 4px;align-items:baseline}.gh .name{flex:1}.item .copy:last-child{padding-bottom:14px}
+.pn{display:block;overflow-wrap:anywhere}
+</style></head>
+<body class="busy">
+<aside>
+  <h1><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M51 14.6A25.5 25.5 0 1 0 51 49.4" stroke="var(--mint)"/><path d="M22.5 22h19l-19 20h19" stroke="var(--text)"/></svg><span class="brand"><span><b>Clean</b><b class="z">Zior</b></span><small>by Nubzior</small></span><i id="mode"></i></h1>
+  <div class="ring"><svg viewBox="0 0 200 200" aria-hidden="true"><circle class="c0" cx="100" cy="100" r="90"/><circle class="c1" cx="100" cy="100" r="90"/><circle class="c2" cx="100" cy="100" r="90"/></svg>
+    <div class="mid" aria-live="polite"><b class="num" id="big">…</b><span id="sub">Analizuję dysk</span></div></div>
+  <div class="legend num" id="legend" hidden>
+    <i style="background:var(--mint)"></i><span>Zaznaczone</span><b id="l1"></b>
+    <i style="background:#51617a"></i><span>Pozostałe zajęte</span><b id="l2"></b>
+    <i style="background:#232c39"></i><span>Wolne na dysku</span><b id="l3"></b>
+  </div>
+  <div class="grow"></div>
+  <button class="primary num" id="go" disabled>Wyczyść</button>
+  <button class="ghost" id="again" disabled>Analizuj ponownie</button>
+  <button class="ghost" id="safe" disabled>Uruchom w trybie awaryjnym</button>
+</aside>
+<main>
+  <nav role="tablist"><button role="tab" id="t0" aria-selected="true">Czyszczenie</button><button role="tab" id="t1" aria-selected="false">Duże i rzadko używane</button><button role="tab" id="t2" aria-selected="false">Duplikaty</button></nav>
+  <div class="drives" id="vDrv" hidden></div>
+  <div id="vBig" hidden style="display:none"><div class="bar"><p id="bInfo"></p><select id="age" aria-label="Nieużywane od"><option value="30">Nieużywane od 30 dni</option><option value="90" selected>Nieużywane od 90 dni</option><option value="180">Nieużywane od pół roku</option><option value="365">Nieużywane od roku</option><option value="0">Bez względu na datę</option></select><select id="min" aria-label="Najmniejszy rozmiar"><option value="100">Od 100 MB</option><option value="500">Od 500 MB</option><option value="1024" selected>Od 1 GB</option><option value="5120">Od 5 GB</option></select></div><div class="list" id="big1"></div></div>
+  <div id="vDup" hidden style="display:none"><div class="bar"><p id="dInfo"></p></div><div class="list" id="dup1"></div></div>
+  <div id="vList" hidden style="display:contents">
+    <div class="bar"><p id="info"></p><button class="ghost" id="selRec">Zalecane</button><button class="ghost" id="selAll">Wszystko</button><button class="ghost" id="selNone">Nic</button></div>
+    <div class="admin" id="adminBar"><span>Pliki systemowe Windows wymagają uprawnień administratora.</span><button id="admin">Uruchom jako administrator</button></div>
+    <div class="list" id="list"></div>
+  </div>
+  <div class="empty" id="vMsg"><div><b id="mT">Analizuję dysk</b><span id="mS">Na razie tylko sprawdzam. Niczego nie usuwam.</span><div class="prog" id="mP" hidden><i></i></div><button class="ghost" id="stop" hidden>Zatrzymaj</button></div></div>
+  <div class="done" id="vDone" hidden></div>
+</main>
+<dialog id="dlg"><h3 id="dT"></h3><p id="dP"></p><div id="dB"></div><div class="acts"><button class="ghost" id="no">Anuluj</button><button class="primary num" id="yes">Usuń</button></div></dialog>
+<script>
+"use strict";
+const $=id=>document.getElementById(id),post=o=>window.ipc.postMessage(JSON.stringify(o));
+const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+const NF=d=>new Intl.NumberFormat("pl-PL",{minimumFractionDigits:d,maximumFractionDigits:d}),n0=NF(0),n1=NF(1),n2=NF(2);
+const size=b=>b>=2**30?(b>=100*2**30?n0:n1).format(b/2**30)+" GB":b>=2**20?n0.format(b/2**20)+" MB":b>0?n0.format(Math.ceil(b/1024))+" KB":"0 GB";
+const plural=(n,a,b,c)=>n0.format(n)+" "+(n===1?a:n%10>=2&&n%10<=4&&!(n%100>=12&&n%100<=14)?b:c);
+const PN={claude:"Claude",trae:"Trae",opera:"Opera",discord:"Discord",steam:"Steam",code:"VS Code",msedge:"Edge",chrome:"Chrome",firefox:"Firefox",ollama:"Ollama","ollama app":"Ollama",devenv:"Visual Studio",msbuild:"MSBuild",codex:"Codex"};
+const names=r=>[...new Set(r.map(p=>PN[p]||p))].join(", ");
+const ORDER=["Narzędzia AI","Windows i pliki tymczasowe","Gry i grafika","Przeglądarki i komunikatory","Programowanie"];
+let items=[],sel=new Set(),disk=null,admin=false,busy=true;
+const locked=i=>i.admin&&!admin,chosen=()=>items.filter(i=>sel.has(i.id)),sum=a=>a.reduce((s,i)=>s+i.size,0);
+let tab=0,drives=[],pickD=new Set(),E=null,by=new Map(),G=[],P=new Map(),fInfo="",cleanV="msg";
+function view(v){for(const[id,n]of[["vList","list"],["vBig","big"],["vDup","dup"]]){$(id).style.display=v===n?"contents":"none";$(id).hidden=v!==n}$("vMsg").hidden=v!=="msg";$("vDone").hidden=v!=="done";$("vDrv").hidden=v!=="drv"}
+function arc(c,from,len){const C=2*Math.PI*90,e=document.querySelector("."+c);e.style.strokeDasharray=`${Math.max(0,len)*C} ${C}`;e.style.strokeDashoffset=-from*C}
+function ring(s){if(!disk||!disk.total)return;const used=(disk.total-disk.free)/disk.total,x=Math.min(used,s/disk.total);arc("c2",0,x);arc("c1",x,used-x);$("legend").hidden=false;$("l1").textContent=size(s);$("l2").textContent=size(Math.max(0,disk.total-disk.free-s));$("l3").textContent=size(disk.free)}
+function setBusy(b){busy=b;document.body.classList.toggle("busy",b);$("again").disabled=$("safe").disabled=b;for(const t of["t0","t1","t2"])$(t).disabled=b;if(b)$("go").disabled=true}
+function refresh(){if(tab)return refreshF();$("again").textContent="Analizuj ponownie";$("again").hidden=false;const s=sum(chosen());$("big").textContent=size(s);$("sub").textContent="do odzyskania z zaznaczonych";$("go").textContent=s?"Wyczyść "+size(s):"Wyczyść";$("go").disabled=busy||!s;ring(s);
+  for(const i of items){i.cb.checked=sel.has(i.id)}}
+function tags(i){i.tg.replaceChildren();if(!i.safe)i.tg.append(el("span","tag","Zdecyduj sam"));if(i.running.length)i.tg.append(el("span","tag","Zamknij: "+names(i.running)))}
+function render(){const L=$("list");L.replaceChildren();
+  for(const g of ORDER){const a=items.filter(i=>i.group===g).sort((x,y)=>y.size-x.size);if(!a.length)continue;
+    const h=el("h2",0,g);h.append(el("span","num",size(sum(a))));L.append(h);
+    for(const i of a){const r=el("div","item"+(locked(i)?" off":"")),d=el("div","head"),cb=i.cb=el("input"),t=el("div","name",i.name),b=el("button");i.tg=el("span","tags");t.append(i.tg);tags(i);
+      cb.type="checkbox";cb.disabled=locked(i);cb.setAttribute("aria-label",i.name);cb.onchange=()=>{cb.checked?sel.add(i.id):sel.delete(i.id);refresh()};cb.onclick=e=>e.stopPropagation();
+      b.innerHTML='<svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5l4 4 4-4"/></svg>';b.setAttribute("aria-label","Szczegóły: "+i.name);b.setAttribute("aria-expanded","false");
+      const m=el("div","more");m.hidden=true;b.onclick=e=>{e.stopPropagation();m.hidden=!m.hidden;b.setAttribute("aria-expanded",!m.hidden);r.classList.toggle("open",!m.hidden)};
+      d.onclick=()=>{if(!cb.disabled){cb.checked=!cb.checked;cb.onchange()}};
+      m.append(el("p",0,i.desc+" "+plural(i.files,"plik","pliki","plików")+"."));for(const[p,s]of i.top){const x=el("div","path");x.append(el("span",0,p),el("span","num",size(s)));m.append(x)}
+      if(i.top.length||i.bin){const o=el("button","link","Pokaż w Eksploratorze");o.onclick=()=>post({cmd:"open",id:i.id});m.append(o)}
+      d.append(cb,t,el("div","size num",size(i.size)),b);r.append(d,m);L.append(r)}}}
+function scan(){doneShown=false;cleanV="msg";setBusy(true);items=[];sel.clear();$("legend").hidden=true;$("big").textContent="…";$("sub").textContent="Analizuję dysk";arc("c2",0,.22);arc("c1",0,0);$("mT").textContent="Analizuję dysk";$("mS").textContent="Na razie tylko sprawdzam. Niczego nie usuwam.";$("mP").hidden=$("stop").hidden=true;view("msg");post({cmd:"scan"})}
+function pick(f){sel=new Set(items.filter(i=>!locked(i)&&f(i)).map(i=>i.id));refresh()}
+let goal=1,inSafe=false,dm="";
+const H={
+ scan(m){items=m.items;disk=m.disk;admin=m.admin;setBusy(false);if(!drives.length)pickD=new Set(m.drives.map(d=>d.path));drives=m.drives;cleanV="list";inSafe=m.safemode;$("safe").textContent=inSafe?"Wróć do normalnego Windows":"Uruchom w trybie awaryjnym";$("mode").textContent=inSafe?"tryb awaryjny":"";if(m.askSafe&&!inSafe)setTimeout(askSafe);if(m.askReg)setTimeout(()=>post({cmd:"regcheck"}),300);$("adminBar").hidden=admin;$("info").textContent=`Łącznie znalazłem ${size(sum(items))} w ${n2.format(m.ms/1000)} s. Zaznaczyłem to, co można usunąć bez większego ryzyka.`;
+  if(!items.length){$("mT").textContent="Dysk jest czysty";$("mS").textContent="Nie znalazłem niczego do usunięcia.";cleanV="msg";$("big").textContent="0 GB";$("sub").textContent="do odzyskania";ring(0);view("msg");return}
+  render();view("list");pick(i=>i.safe)},
+ running(m){for(const[id,r]of m.running){const i=items[id];if(i){i.running=r;tags(i)}}if(!$("dlg").open&&!busy)ask()},
+ progress(m){if(!busy)return;$("big").textContent=size(m.freed);$("sub").textContent="zwolniono";$("mS").textContent=`${m.name} (${m.index+1} z ${m.count}), usunięto ${plural(m.files,"plik","pliki","plików")}`+(m.checked?`, porównano ${size(m.checked)}`:"");$("mP").firstChild.style.width=Math.min(100,m.freed/goal*100)+"%"},
+ finding(m){if(!busy)return;$("big").textContent=n0.format(m.files);$("sub").textContent="sprawdzonych plików";if(m.todo){$("mT").textContent="Szukam duplikatów";$("mS").textContent=`Porównuję próbki zawartości: ${n0.format(m.done)} z ${n0.format(m.todo)}`;$("mP").hidden=false;$("mP").firstChild.style.width=m.done/m.todo*100+"%"}},
+ found(m){setBusy(false);P.clear();by.clear();E=m.entries.map(([path,dir,size,files,used,bulk,unit])=>({path,dir,size,files,used,bulk,unit,kids:[]}));for(const e of E)by.set(e.path.toLowerCase(),e);
+  for(const e of E){let p=e.path.toLowerCase(),i;while((i=p.lastIndexOf("\\"))>0){p=p.slice(0,i);if(by.has(p)){e.up=by.get(p);e.up.kids.push(e);break}}}
+  G=m.groups.map(([dir,size,c])=>({dir,size,copies:c.map(([path,used])=>({path,used}))}));if(m.ms)fInfo=(m.stopped?"Analiza zatrzymana, wyniki są niepełne. ":"")+`Analiza trwała ${n1.format(m.ms/1000)} s. `;G.more=m.more;showTab()},
+ done(m){disk=m.disk;setBusy(false);doneShown=true;setTimeout(()=>askReg(m.registry));if(m.moved)return moved(m);items=[];sel.clear();cleanV="done";$("big").textContent=size(m.freed);$("sub").textContent="zwolniono";$("go").textContent="Wyczyść";ring(0);
+  const D=$("vDone");D.replaceChildren(el("h3",0,(m.stopped?"Zatrzymano. Zwolniono ":"Gotowe. Zwolniono ")+size(m.freed)),el("p","num",`Usunięto ${plural(m.files,"plik","pliki","plików")} w ${n1.format(m.ms/1000)} s. Na dysku jest teraz ${size(m.disk.free)} wolnego miejsca.`));
+  for(const r of m.results.sort((a,b)=>b.freed-a.freed)){const x=el("div","res"),d=el("div",0,r.name);if(r.skipped)d.append(el("small",0,"Pominięto: "+r.skipped));else if(r.failed)d.append(el("small",0,"Zostało, bo jest używane lub chronione: "+plural(r.failed,"pozycja","pozycje","pozycji")));x.append(d,el("span","num",size(r.freed)));D.append(x)}view("done")},
+ restart(m){if(!m.error){$("mT").textContent="Uruchamiam ponownie komputer";$("mS").textContent="Zapisz pracę, jeśli jakiś program o to poprosi.";setTimeout(()=>{setBusy(false);showTab()},6e4);return}setBusy(false);askSafe(m.error)},
+ error(){setBusy(false);$("mT").textContent="Coś poszło nie tak";$("mS").textContent="Kliknij „Analizuj ponownie”, żeby spróbować jeszcze raz.";$("mP").hidden=$("stop").hidden=true;$("big").textContent="–";$("sub").textContent="";view("msg")}};
+const base=p=>p.replace(/\\+$/,"").split("\\").pop()||p,ago=t=>{const d=Math.floor((Date.now()-t)/864e5);return d<1?"dzisiaj":d<60?plural(d,"dzień","dni","dni")+" temu":d<730?plural(Math.floor(d/30.4),"miesiąc","miesiące","miesięcy")+" temu":plural(Math.floor(d/365),"rok","lata","lat")+" temu"};
+const under=(c,p)=>{c=c.toLowerCase();p=p.toLowerCase();return c!==p&&c.startsWith(p.endsWith("\\")?p:p+"\\")},covered=p=>[...P.keys()].some(k=>under(p,k));
+const picks=()=>[...P].filter(([p])=>!covered(p)),sizeOf=p=>{const e=by.get(p.toLowerCase());if(e)return e.size;const g=G.find(g=>g.copies.some(c=>c.path===p));return g?g.size:0},sumP=()=>picks().reduce((s,[p])=>s+sizeOf(p),0);
+function put(p,on,dup){if(on){for(const k of[...P.keys()])if(under(k,p))P.delete(k);P.set(p,dup)}else P.delete(p);refreshF()}
+let boxes=[];
+function refreshF(){$("legend").hidden=true;const has=!!E;$("again").textContent="Nowa analiza";$("again").hidden=!has;
+ if(!has){const t=drives.filter(d=>pickD.has(d.path)),T=t.reduce((s,d)=>s+d.total,0),F=t.reduce((s,d)=>s+d.free,0);$("big").textContent=size(T-F);$("sub").textContent="zajęte na wybranych dyskach";arc("c2",0,0);arc("c1",0,T?(T-F)/T:0);$("go").textContent="Analizuj wybrane dyski";$("go").disabled=busy||!t.length;return}
+ const s=sumP(),T=drives.filter(d=>pickD.has(d.path)),used=T.reduce((a,d)=>a+d.total-d.free,0)||1;$("big").textContent=size(s);$("sub").textContent="zaznaczone";arc("c2",0,Math.min(1,s/used));arc("c1",Math.min(1,s/used),1-Math.min(1,s/used));
+ $("go").textContent=s?`Do Kosza ${size(s)}`:"Przenieś do Kosza";$("go").disabled=busy||!s;for(const f of boxes)f()}
+function showTab(){for(const i of[0,1,2])$("t"+i).setAttribute("aria-selected",i===tab);if(!tab){view(cleanV);if(cleanV==="list")refresh();else{$("again").hidden=false;$("again").textContent="Analizuj ponownie";$("go").disabled=true;$("go").textContent="Wyczyść";$("big").textContent="–";$("sub").textContent="";$("legend").hidden=true}return}
+ if(!E){renderDrives();view("drv")}else{boxes=[];tab===1?renderBig():renderDup();view(tab===1?"big":"dup")}refreshF()}
+function renderDrives(){const V=$("vDrv");V.replaceChildren(el("h3",0,"Które dyski sprawdzić?"),el("p",0,"Szukam dużych plików i folderów, z których dawno nie korzystasz, oraz duplikatów od 10 MB. Pomijam foldery Windows i dane programów. Niczego nie zaznaczam za Ciebie. Na dyskach talerzowych analiza może potrwać kilka minut."));
+ for(const d of drives){const r=el("label","drv"),c=el("input"),b=el("div","cap"),i=el("i");c.type="checkbox";c.checked=pickD.has(d.path);c.onchange=()=>{c.checked?pickD.add(d.path):pickD.delete(d.path);refreshF()};i.style.width=(d.total-d.free)/d.total*100+"%";b.append(i);r.append(c,el("div","name",`Dysk ${d.path.slice(0,2)}`+(d.label?` ${d.label}`:"")),el("div","num",`${size(d.free)} wolne z ${size(d.total)}`),b);V.append(r)}}
+function row(e,ok){const r=el("div","item"),h=el("div","head"),c=el("input"),n=el("div","name"),m=el("button"),k=el("div","kids");c.type="checkbox";c.setAttribute("aria-label",e.path);
+ n.append(el("span","pn",base(e.path)),el("span","where",`${e.unit?"Cała gra lub program, ":e.dir?"Folder, ":"Plik"}${e.dir?plural(e.files,"plik","pliki","plików"):""} · ${e.unit&&ago(e.bulk)!==ago(e.used)?`większość używana ${ago(e.bulk)}, coś w środku ${ago(e.used)}`:"używane "+ago(e.used)} · ${e.path.slice(0,-base(e.path).length)}`));
+ c.onchange=()=>put(e.path,c.checked,false);c.onclick=x=>x.stopPropagation();boxes.push(()=>{const v=covered(e.path);c.disabled=v;c.checked=v||P.has(e.path)});h.onclick=()=>{if(!c.disabled){c.checked=!c.checked;c.onchange()}};
+ m.innerHTML='<svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5l4 4 4-4"/></svg>';m.setAttribute("aria-label","Szczegóły: "+base(e.path));k.hidden=true;let made=false;
+ m.onclick=x=>{x.stopPropagation();k.hidden=!k.hidden;r.classList.toggle("open",!k.hidden);if(!made){made=true;const o=el("button","link","Pokaż w Eksploratorze");o.onclick=()=>post({cmd:"show",path:e.path});o.style.margin="0 0 8px 16px";if(e.unit){const q=el("p","where","Zniknie cały ten folder. Jeśli gra lub program jest zainstalowany, lepiej odinstaluj go w jego launcherze albo w ustawieniach Windows.");q.style.margin="0 16px 8px";k.append(q)}k.append(o);for(const x of e.kids.filter(ok).sort((a,b)=>b.size-a.size).slice(0,100))k.append(row(x,ok));refreshF()}};
+ h.append(c,n,el("div","size num",size(e.size)),m);r.append(h,k);return r}
+function renderBig(){const t=Date.now()-$("age").value*864e5,min=$("min").value*2**20,ok=e=>e.size>=min&&($("age").value==="0"||(e.unit?e.bulk:e.used)<=t),top=E.filter(e=>{if(!ok(e))return false;for(let u=e.up;u;u=u.up)if(ok(u))return false;return true}).sort((a,b)=>b.size-a.size),L=$("big1");
+ $("bInfo").textContent=fInfo+`Pasuje ${size(top.reduce((s,e)=>s+e.size,0))}. Zaznacz to, czego nie potrzebujesz.`;L.replaceChildren(...top.slice(0,300).map(e=>row(e,ok)));if(!top.length)L.append(el("p","note","Nic nie pasuje do tych ustawień."));if(top.length>300)L.append(el("p","note","Pokazuję 300 największych pozycji."))}
+function renderDup(){const L=$("dup1");$("dInfo").textContent=fInfo+`Dodatkowe kopie zajmują ${size(G.reduce((s,g)=>s+g.size*(g.copies.length-1),0))}. Jedna kopia zawsze zostaje.`;L.replaceChildren();
+ for(const g of G){const r=el("div","item"),h=el("div","gh"),n=el("div","name",base(g.copies[0].path)),one=el("button","link one","Zostaw tylko pierwszą");n.append(el("span","where",`${g.dir?"Folder":"Plik"} · ${plural(g.copies.length,"kopia","kopie","kopii")} po ${size(g.size)}`));one.onclick=()=>{P.delete(g.copies[0].path);g.copies.slice(1).forEach(c=>P.set(c.path,true));refreshF()};h.append(n,one);r.append(h);
+  for(const c of g.copies){const q=el("label","copy"),b=el("input"),o=el("button","link","Pokaż");b.type="checkbox";o.onclick=e=>{e.preventDefault();post({cmd:"show",path:c.path})};b.onchange=()=>put(c.path,b.checked,true);
+   boxes.push(()=>{const v=covered(c.path);b.checked=v||P.has(c.path);b.disabled=v||!b.checked&&g.copies.every(x=>x===c||P.has(x.path)||covered(x.path))});const t=el("div",0,c.path);t.style.overflowWrap="anywhere";t.append(el("span","where","używane "+ago(c.used)));q.append(b,t,o);r.append(q)}L.append(r)}
+ if(!G.length)L.append(el("p","note","Nie znalazłem duplikatów."));if(G.more)L.append(el("p","note",`Pokazuję 300 największych grup. Pozostałych jest ${n0.format(G.more)}.`))}
+function moved(m){$("big").textContent=size(m.freed);$("sub").textContent="w Koszu";$("go").disabled=true;const D=$("vDone"),b=el("button","ghost","Wróć do wyników");b.onclick=showTab;D.replaceChildren(el("h3",0,(m.stopped?"Zatrzymano. ":"")+`Przeniesiono do Kosza ${size(m.freed)}`),el("p",0,"Miejsce zwolni się po opróżnieniu Kosza. Zrobisz to w zakładce Czyszczenie po ponownej analizie."));
+ for(const r of m.results){const x=el("div","res"),d=el("div",0,r.name);d.style.overflowWrap="anywhere";if(r.skipped)d.append(el("small",0,"Zostało: "+r.skipped));x.append(d,el("span","num",size(r.freed)));D.append(x)}D.append(b);view("done")}
+function askMove(){dm="move";const p=picks(),B=$("dB"),b=el("div","box warn"),s=sumP();b.append(el("strong",0,"Sprawdź, czy na pewno ich nie potrzebujesz"));for(const[x]of p){const d=el("div");d.append(el("span",0,x),el("span","num",size(sizeOf(x))));b.append(d)}B.replaceChildren(b);
+ $("dT").textContent=`Przenieść do Kosza ${size(s)}?`;$("dP").textContent="Z Kosza można je przywrócić. Gdy coś się w nim nie zmieści, Windows zapyta o usunięcie na stałe. Duplikaty najpierw porównam w całości, co przy dużych plikach może potrwać."+(p.some(([x])=>by.get(x.toLowerCase())?.unit)?" Zainstalowane gry i programy lepiej odinstalować w launcherze lub ustawieniach Windows.":"");$("yes").textContent="Przenieś";$("yes").disabled=false;goal=s||1;$("dlg").showModal();$("no").focus()}
+function work(t){setBusy(true);$("legend").hidden=true;arc("c2",0,.22);arc("c1",0,0);$("mT").textContent=t;$("mS").textContent="";$("mP").hidden=$("stop").hidden=false;$("mP").firstChild.style.width=0;$("stop").disabled=false;view("msg")}
+function find(){doneShown=false;work("Przeglądam dyski");$("mP").hidden=true;$("big").textContent="0";$("mS").textContent="Na razie tylko sprawdzam. Niczego nie usuwam.";post({cmd:"find",roots:[...pickD]})}
+let R=[];
+const kb=b=>{const m=b/2**20;return `${b<1024?plural(b,"bajt","bajty","bajtów"):n1.format(b/1024)+" KB"} (${m<.001?"poniżej 0,001":new Intl.NumberFormat("pl-PL",{maximumFractionDigits:3}).format(m)} MB)`};
+function askReg(list){R=list||[];if(!R.length)return;dm="reg";const B=$("dB"),b=el("div","box"),on=new Set(R),need=R.some(r=>r.admin)&&!admin;
+ const upd=()=>{const s=[...on].reduce((a,r)=>a+r.size,0);$("dP").textContent=`Wpisy po usuniętych rzeczach: ${n0.format(R.length)}. Zaznaczone zajmują ${kb(s)}. Najpierw zapiszę kopię, z której można je przywrócić. Jeśli chcesz przywrócić coś z Kosza, zostaw te wpisy.`+(need?" Część z nich wymaga uprawnień administratora. Po zgodzie Windows zapytam jeszcze raz.":"");$("yes").disabled=!on.size&&!need};
+ $("dT").textContent="Wyczyścić też rejestr?";
+ for(const r of R){const l=el("label","copy"),c=el("input"),t=el("div",0,r.label);l.style.padding="6px 0";l.title=r.key+(r.value!=null?"\\"+r.value:"");c.type="checkbox";c.checked=!need;c.disabled=need;c.onchange=()=>{c.checked?on.add(r):on.delete(r);upd()};t.style.cssText="overflow-wrap:anywhere;color:var(--text)";t.append(el("span","where",r.what));l.append(c,t,el("span","num",r.size<1024?r.size+" B":n1.format(r.size/1024)+" KB"));b.append(l)}
+ B.replaceChildren(b);R.on=on;$("yes").textContent=need?"Dalej jako administrator":"Wyczyść rejestr";$("no").textContent="Zostaw";upd();$("dlg").showModal();$("no").focus()}
+function askSafe(err){dm="safe";const B=$("dB"),b=el("div","box warn");B.replaceChildren();$("yes").disabled=false;
+ if(typeof err==="string"){dm="";$("dT").textContent="Nie uruchomiłem trybu awaryjnego";$("dP").textContent=err;$("yes").disabled=true;$("yes").textContent="Uruchom ponownie";showTab();$("dlg").showModal();return}
+ if(inSafe){dm="normal";$("dT").textContent="Wrócić do normalnego Windows?";$("dP").textContent="Komputer uruchomi się ponownie. Zapisz wcześniej otwartą pracę.";$("yes").textContent="Uruchom ponownie"}
+ else{$("dT").textContent="Uruchomić Windows w trybie awaryjnym?";$("dP").textContent="Komputer uruchomi się ponownie, a po zalogowaniu CleanZior otworzy się sam. Mniej programów blokuje wtedy pliki. Tryb awaryjny włączy się tylko raz: następny restart wróci do normalnego Windows.";
+  b.append(el("strong",0,"Zanim klikniesz"));for(const t of["Zapisz i zamknij swoją pracę.","Przygotuj hasło do konta. PIN i odcisk palca mogą nie działać.","Internet nie będzie działał."]){const d=el("div");d.append(el("span",0,t));b.append(d)}B.append(b);
+  $("yes").textContent=admin?"Uruchom ponownie":"Dalej jako administrator"}
+ $("dlg").showModal();$("no").focus()}
+function ask(){dm="clean";$("dP").textContent="Pliki zostaną usunięte na stałe, z pominięciem Kosza.";const c=chosen(),bl=c.filter(i=>i.running.length),ok=c.filter(i=>!i.running.length),own=ok.filter(i=>!i.safe),s=sum(ok),B=$("dB");B.replaceChildren();
+ const box=(t,a,w,f)=>{if(!a.length)return;const b=el("div","box"+(w?" warn":""));b.append(el("strong",0,t));for(const i of a){const d=el("div");d.append(el("span",0,i.name),el("span","num",f(i)));b.append(d)}B.append(b)};
+ box("Sprawdź, czy na pewno ich nie potrzebujesz",own,1,i=>size(i.size));box("Zostaną pominięte, bo program jest otwarty",bl,0,i=>names(i.running));
+ $("dT").textContent=s?`Usunąć ${size(s)}?`:"Najpierw zamknij programy";$("yes").textContent="Usuń "+size(s);$("yes").disabled=!s;goal=s||1;$("dlg").showModal();$("no").focus()}
+Object.assign(H,{reg(m){askReg(m.registry)},
+ regdone(m){setBusy(false);const D=$("vDone"),x=el("div","res"),d=el("div",0,m.error?"Rejestr bez zmian":"Rejestr wyczyszczony");
+  if(m.error)d.append(el("small",0,m.error));else{const s=m.removed.reduce((a,r)=>a+r.size,0);d.append(el("span","where",`Usunięto ${plural(m.removed.length,"wpis","wpisy","wpisów")}, ${kb(s)}. Kopia: ${m.backup}`));if(m.failed.length)d.append(el("small",0,"Windows nie pozwolił usunąć: "+m.failed.map(r=>r.label).join(", ")));const o=el("button","link","Pokaż kopię");o.onclick=()=>post({cmd:"backup"});d.append(o)}
+  x.append(d);const h=D.querySelector("h3");if(h&&!D.hidden||doneShown){D.insertBefore(x,D.children[2]||null)}else D.replaceChildren(el("h3",0,"Gotowe"),x);doneShown=true;if(!tab)cleanV="done";view("done");if(!disk)return;$("mP").hidden=true}});
+let doneShown=false;
+window.__on=m=>H[m.type]&&H[m.type](m);
+$("go").onclick=()=>!tab?post({cmd:"running"}):E?askMove():find();$("no").onclick=()=>$("dlg").close();
+$("dlg").addEventListener("close",()=>{if(dm==="reg")post({cmd:"regskip"});dm="";$("no").textContent="Anuluj"});
+$("safe").onclick=()=>askSafe();
+$("yes").onclick=()=>{const dm0=dm;dm="";$("dlg").close();dm=dm0;if(dm==="reg"){dm="";if(R.some(r=>r.admin)&&!admin){post({cmd:"admin",reg:true});return}const p=[...R.on].map(r=>[r.key,r.value]);setBusy(true);post({cmd:"regclean",picks:p});return}if(dm==="safe"&&!admin){post({cmd:"admin",safe:true});return}if(dm==="safe"||dm==="normal"){work("Przygotowuję restart");$("mP").hidden=$("stop").hidden=true;post({cmd:dm});return}if(dm!=="clean"&&dm!=="move")return;if(dm==="move"){const p=picks();work("Przenoszę do Kosza");post({cmd:"recycle",picks:p});return}const ids=chosen().filter(i=>!i.running.length).map(i=>i.id);work("Czyszczę dysk");post({cmd:"clean",ids})};
+[0,1,2].forEach(i=>$("t"+i).onclick=()=>{tab=i;showTab()});$("age").onchange=$("min").onchange=()=>{P.clear();showTab()};
+$("stop").onclick=()=>{$("stop").disabled=true;$("mT").textContent="Zatrzymuję";post({cmd:"stop"})};
+$("again").onclick=()=>{if(!tab)return scan();E=null;P.clear();showTab()};$("admin").onclick=()=>post({cmd:"admin"});
+$("selRec").onclick=()=>pick(i=>i.safe);$("selAll").onclick=()=>pick(()=>true);$("selNone").onclick=()=>pick(()=>false);
+addEventListener("contextmenu",e=>e.preventDefault());scan();
+</script></body></html>
