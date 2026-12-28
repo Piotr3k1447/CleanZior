@@ -126,6 +126,10 @@ Lista zmian: [CHANGELOG.md](CHANGELOG.md)
 
 CleanZior to pierwszy program z serii NubWare, czyli przydatnych programów by Nubzior. Wszystkie programy z serii mają na GitHubie temat [`nubware`](https://github.com/topics/nubware).
 
+## Współautorzy
+
+- [V0ID1337x](https://github.com/V0ID1337x): zakładka Autostart
+
 ## Licencja
 
 [MIT](LICENSE). Możesz używać, przerabiać i rozpowszechniać program, jeśli zachowasz informację o autorze.
