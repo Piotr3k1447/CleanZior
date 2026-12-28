@@ -12,6 +12,7 @@ pub mod lang;
 pub mod paths;
 pub mod registry;
 pub mod safemode;
+pub mod startup;
 pub mod ai_brain;
 pub mod update;
 pub mod usage;

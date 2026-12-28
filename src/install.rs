@@ -9,7 +9,7 @@ pub const QUIET: &str = "--cicho";
 
 pub struct Place { pub dir: PathBuf, pub programs: PathBuf, pub desktop: PathBuf, /** klucz pod HKCU */ pub key: String, /** `%LOCALAPPDATA%\Cleaner` */ pub data: PathBuf }
 
-fn known(id: &windows::core::GUID) -> Option<PathBuf> {
+pub(crate) fn known(id: &windows::core::GUID) -> Option<PathBuf> {
     unsafe {
         let p: PWSTR = SHGetKnownFolderPath(id, KF_FLAG_DEFAULT, None).ok()?;
         let s = p.to_string().ok(); CoTaskMemFree(Some(p.0 as _)); s.map(PathBuf::from)

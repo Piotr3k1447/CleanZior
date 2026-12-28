@@ -60,6 +60,10 @@ Zakładka „Pulpit” układa ikony kategoriami: gry obok gier, a programy obok
 - Kliknij ikonę na podglądzie, żeby zmienić jej kategorię. Program zapamięta poprawkę.
 - Przed zmianami zapisuje kopię. Rzeczy usunięte z pulpitu trafiają do `%LOCALAPPDATA%\Cleaner\Pulpit`, skąd można je przywrócić pojedynczo lub razem z całym układem.
 
+### Autostart
+
+Zakładka „Autostart” pokazuje programy uruchamiane przy logowaniu: z rejestru, z folderów Autostart, ze Sklepu i z harmonogramu zadań. Możesz je wyłączyć i włączyć z powrotem. Wpisy nie są usuwane, a wyłączenie wpisu z rejestru lub folderu widać też w Menedżerze zadań. Wpisy wszystkich użytkowników i zadania harmonogramu wymagają uprawnień administratora.
+
 ### Rejestr
 
 Po czyszczeniu program sprawdza, czy w rejestrze zostały wpisy po usuniętych rzeczach. Jeśli tak, pyta, czy też je usunąć, i podaje ich rozmiar. To nie jest ogólne czyszczenie rejestru.
@@ -76,6 +80,7 @@ Przed usunięciem zapisuje kopię `.reg` w `%LOCALAPPDATA%\Cleaner\Kopie rejestr
 - Czy okno programu działa w trybie awaryjnym. Jeśli się nie otworzy, program ma pokazać prostsze komunikaty.
 - Usuwania wpisów rejestru wymagających administratora. Pozostałe usuwanie z rejestru sprawdzono na sztucznych wpisach.
 - Porządkowania pulpitu na kilku ekranach i z włączonym autorozmieszczaniem ikon na prawdziwym pulpicie. Autorozmieszczanie sprawdzono tylko na sztucznym.
+- Wyłączania w Autostarcie prawdziwych aplikacji ze Sklepu i wpisów wymagających administratora. Sprawdzono je na sztucznych wpisach.
 - Tłumaczeń przez osoby, dla których to język ojczysty. Sprawdzono tylko, czy nie brakuje tekstów i czy mieszczą się w oknie.
 - Działania na innych komputerach niż ten, na którym program powstał.
 
@@ -106,6 +111,7 @@ cargo run --release --example find D:\
 | `src/engine.rs` | Analiza i usuwanie |
 | `src/finder.rs` | Duże pliki i duplikaty |
 | `src/desktop.rs`, `src/deskview.rs` | Porządkowanie pulpitu |
+| `src/startup.rs` | Autostart |
 | `src/registry.rs` | Wpisy w rejestrze |
 | `src/safemode.rs` | Tryb awaryjny |
 | `src/ai_brain.rs`, `src/usage.rs` | Propozycje układu i daty ostatniego użycia |

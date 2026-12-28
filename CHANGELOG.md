@@ -2,6 +2,11 @@
 
 Pierwsze wydanie to 1.0.0. Wersje 0.x opisują wcześniejsze etapy pracy i nie były wydane.
 
+## 1.3.2 (2026-12-28)
+
+- Nowa zakładka Autostart: lista programów uruchamianych przy logowaniu z rejestru, folderów Autostart, Sklepu i harmonogramu zadań.
+- Programy można wyłączać i włączać z powrotem. Wpisy nie są usuwane.
+
 ## 1.3.1 (2026-12-28)
 
 - 13 języków: polski, angielski, niemiecki, hiszpański, francuski, włoski, portugalski (Brazylia), rosyjski, ukraiński, turecki, chiński uproszczony, japoński i koreański.

@@ -59,7 +59,7 @@ dialog::backdrop{background:#070a0ecc}dialog h3{margin:0 0 8px;font-size:20px;fo
 .box div{display:flex;gap:12px;color:var(--dim);padding:2px 0}.box div span:first-child{flex:1;overflow-wrap:anywhere}.warn strong{color:var(--amber)}
 .acts{display:flex;gap:10px;justify-content:flex-end}.acts .primary{width:auto;padding:11px 22px;font-size:14px}
 @media(max-height:690px){.ring{width:190px;height:190px;margin:14px auto}.mid b{font-size:36px}}
-@media(max-width:960px){nav{padding:18px 18px 0}nav button{padding:8px 11px 12px}}
+@media(max-width:1000px){nav{padding:18px 16px 0;gap:0}nav button{padding:8px 8px 12px;font-size:13px;word-break:keep-all}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 nav{display:flex;gap:4px;padding:18px 28px 0;border-bottom:1px solid var(--line)}nav button{padding:8px 14px 12px;color:var(--dim);border-bottom:2px solid transparent;margin-bottom:-1px}nav button:hover:not(:disabled){color:var(--text)}nav button[aria-selected=true]{color:var(--text);font-weight:600;border-color:var(--mint)}nav button:disabled{cursor:default}
 select{font:inherit;color:var(--text);background:var(--row);border:1px solid var(--line);border-radius:9px;padding:7px 10px}
@@ -78,6 +78,7 @@ select{font:inherit;color:var(--text);background:var(--row);border:1px solid var
 .pick{display:flex;align-items:center;gap:12px;min-height:44px;color:var(--dim);margin-bottom:8px}.pick b{color:var(--text);font-weight:600;overflow-wrap:anywhere}.pick div{flex:1}
 .item .copy select,.cath select{padding:5px 8px}.cath{display:grid;grid-template-columns:1fr auto 28px;gap:14px;align-items:center;padding:10px 12px 10px 16px}.cath button{width:28px;height:28px;border-radius:7px;color:var(--dim);display:grid;place-items:center}.cath button:hover{background:#2a3444}.cath svg{width:14px}.item .copy img{width:24px;height:24px;object-fit:contain}
 .say{border:1px solid var(--line);border-radius:12px;padding:12px 16px;margin-bottom:10px;overflow-wrap:anywhere}.say b{display:block;font-weight:600}.say span{color:var(--dim)}.say.bad b{color:var(--amber)}
+.auto{display:grid;grid-template-columns:10px 1fr auto;gap:14px;align-items:center;padding:12px 16px}.auto i{width:10px;height:10px;border-radius:50%;background:var(--mint)}.auto.off i{background:#51617a}.auto.off .name{color:var(--dim)}.auto .name{font-weight:550;overflow-wrap:anywhere}.auto button{min-width:90px}
 </style></head>
 <body class="busy">
 <aside>
@@ -97,12 +98,13 @@ select{font:inherit;color:var(--text);background:var(--row);border:1px solid var
 </aside>
 <main>
   <div class="admin" id="upBar" hidden style="margin:16px 28px 0"><span id="upT"></span><button id="upNews">Co nowego</button><button id="upGo">Zaktualizuj</button><button id="upNo" style="color:var(--dim)">Później</button></div>
-  <nav role="tablist"><button role="tab" id="t0" aria-selected="true">Czyszczenie</button><button role="tab" id="t1" aria-selected="false">Duże i rzadko używane</button><button role="tab" id="t2" aria-selected="false">Duplikaty</button><button role="tab" id="t3" aria-selected="false">Pulpit</button></nav>
+  <nav role="tablist"><button role="tab" id="t0" aria-selected="true">Czyszczenie</button><button role="tab" id="t1" aria-selected="false">Duże i rzadko używane</button><button role="tab" id="t2" aria-selected="false">Duplikaty</button><button role="tab" id="t3" aria-selected="false">Pulpit</button><button role="tab" id="t4" aria-selected="false">Autostart</button></nav>
   <div class="drives" id="vDrv" hidden></div>
   <div id="vBig" hidden style="display:none"><div class="bar"><p id="bInfo"></p><select id="age" aria-label="Nieużywane od"><option value="30">Nieużywane od 30 dni</option><option value="90" selected>Nieużywane od 90 dni</option><option value="180">Nieużywane od pół roku</option><option value="365">Nieużywane od roku</option><option value="0">Bez względu na datę</option></select><select id="min" aria-label="Najmniejszy rozmiar"><option value="100">Od 100 MB</option><option value="500">Od 500 MB</option><option value="1024" selected>Od 1 GB</option><option value="5120">Od 5 GB</option></select></div><div class="list" id="big1"></div></div>
   <div id="vDup" hidden style="display:none"><div class="bar"><p id="dInfo"></p></div><div class="list" id="dup1"></div></div>
   <div id="vDesk" hidden style="display:none"><div class="bar"><div class="seg" role="group" aria-label="Podgląd"><button id="dNow" aria-pressed="false">Teraz</button><button id="dPo" aria-pressed="true">Po porządkach</button></div><button class="ghost" id="dBig">Powiększ</button><p></p><button class="ghost" id="dUndo" hidden>Kopie i cofanie</button></div>
     <div class="list" id="vDeskL"><div id="dSay"></div><div class="shade" id="dShade" hidden></div><div class="stage" id="dStage"><div></div></div><button class="ghost fx" id="dClose" hidden>Zamknij podgląd</button><div class="lay"><div class="seg" role="group" aria-label="Co przeciągać"><button id="dgC" aria-pressed="true">Przeciągaj kategorie</button><button id="dgI" aria-pressed="false">Przeciągaj ikony</button></div><button class="ghost" id="rnC">Losuj kategorie</button><button class="ghost" id="rnA">Losuj wszystko</button><button class="ghost" id="rn0">Układ domyślny</button></div><div class="pick" id="dPick"></div><div id="dIdeas"></div><div id="dIss"></div><div id="dRare"></div><div id="dDirs"></div><div id="dCats"></div></div></div>
+  <div id="vAuto" hidden style="display:none"><div class="bar"><p>Wyłączenie nie usuwa wpisu. W każdej chwili możesz go włączyć z powrotem.</p></div><div class="admin" id="aAdmin" hidden><span>Niektóre pozycje wymagają uprawnień administratora.</span><button id="aRun">Uruchom jako administrator</button></div><div class="list" id="auto1"></div></div>
   <div id="vList" hidden style="display:contents">
     <div class="bar"><p id="info"></p><button class="ghost" id="selRec">Zalecane</button><button class="ghost" id="selAll">Wszystko</button><button class="ghost" id="selNone">Nic</button></div>
     <div class="admin" id="adminBar"><span>Pliki systemowe Windows wymagają uprawnień administratora.</span><button id="admin">Uruchom jako administrator</button></div>
@@ -132,10 +134,10 @@ const ORDER=["Narzędzia AI","Windows i pliki tymczasowe","Gry i grafika","Przeg
 let items=[],sel=new Set(),disk=null,admin=false,busy=true;
 const locked=i=>i.admin&&!admin,chosen=()=>items.filter(i=>sel.has(i.id)),sum=a=>a.reduce((s,i)=>s+i.size,0);
 let tab=0,drives=[],pickD=new Set(),E=null,by=new Map(),G=[],P=new Map(),fInfo=()=>"",cleanV="msg";
-function view(v){for(const[id,n]of[["vList","list"],["vBig","big"],["vDup","dup"],["vDesk","desk"]]){$(id).style.display=v===n?"contents":"none";$(id).hidden=v!==n}$("vMsg").hidden=v!=="msg";$("vDone").hidden=v!=="done";$("vDrv").hidden=v!=="drv"}
+function view(v){for(const[id,n]of[["vList","list"],["vBig","big"],["vDup","dup"],["vDesk","desk"],["vAuto","auto"]]){$(id).style.display=v===n?"contents":"none";$(id).hidden=v!==n}$("go").style.visibility=tab===4?"hidden":"";$("vMsg").hidden=v!=="msg";$("vDone").hidden=v!=="done";$("vDrv").hidden=v!=="drv"}
 function arc(c,from,len){const C=2*Math.PI*90,e=document.querySelector("."+c);e.style.strokeDasharray=`${Math.max(0,len)*C} ${C}`;e.style.strokeDashoffset=-from*C}
 function ring(s){if(!disk||!disk.total)return;const used=(disk.total-disk.free)/disk.total,x=Math.min(used,s/disk.total);arc("c2",0,x);arc("c1",x,used-x);$("legend").hidden=false;$("l1").textContent=size(s);$("l2").textContent=size(Math.max(0,disk.total-disk.free-s));$("l3").textContent=size(disk.free)}
-function setBusy(b){busy=b;document.body.classList.toggle("busy",b);$("again").disabled=$("safe").disabled=$("lang").disabled=b;for(const t of["t0","t1","t2","t3"])$(t).disabled=b;if(b)$("go").disabled=true}
+function setBusy(b){busy=b;document.body.classList.toggle("busy",b);$("again").disabled=$("safe").disabled=$("lang").disabled=b;for(const t of["t0","t1","t2","t3","t4"])$(t).disabled=b;if(b)$("go").disabled=true}
 function refresh(){if(tab)return refreshF();$("again").textContent=T("Analizuj ponownie");$("again").hidden=false;const s=sum(chosen());$("big").textContent=size(s);$("sub").textContent=T("do odzyskania z zaznaczonych");$("go").textContent=s?T("Wyczyść {1}",size(s)):T("Wyczyść");$("go").disabled=busy||!s;ring(s);
   for(const i of items){i.cb.checked=sel.has(i.id)}}
 function tags(i){i.tg.replaceChildren();if(!i.safe)i.tg.append(el("span","tag",T("Zdecyduj sam")));if(i.running.length)i.tg.append(el("span","tag",T("Zamknij: {1}",names(i.running))))}
@@ -173,11 +175,11 @@ const under=(c,p)=>{c=c.toLowerCase();p=p.toLowerCase();return c!==p&&c.startsWi
 const picks=()=>[...P].filter(([p])=>!covered(p)),sizeOf=p=>{const e=by.get(p.toLowerCase());if(e)return e.size;const g=G.find(g=>g.copies.some(c=>c.path===p));return g?g.size:0},sumP=()=>picks().reduce((s,[p])=>s+sizeOf(p),0);
 function put(p,on,dup){if(on){for(const k of[...P.keys()])if(under(k,p))P.delete(k);P.set(p,dup)}else P.delete(p);refreshF()}
 let boxes=[];
-function refreshF(){if(tab===3)return refreshD();$("legend").hidden=true;const has=!!E;$("again").textContent=T("Nowa analiza");$("again").hidden=!has;
+function refreshF(){if(tab===3)return refreshD();if(tab===4)return refreshA();$("legend").hidden=true;const has=!!E;$("again").textContent=T("Nowa analiza");$("again").hidden=!has;
  if(!has){const t=drives.filter(d=>pickD.has(d.path)),TT=t.reduce((s,d)=>s+d.total,0),F=t.reduce((s,d)=>s+d.free,0);$("big").textContent=size(TT-F);$("sub").textContent=T("zajęte na wybranych dyskach");arc("c2",0,0);arc("c1",0,TT?(TT-F)/TT:0);$("go").textContent=T("Analizuj wybrane dyski");$("go").disabled=busy||!t.length;return}
  const s=sumP(),TT=drives.filter(d=>pickD.has(d.path)),used=TT.reduce((a,d)=>a+d.total-d.free,0)||1;$("big").textContent=size(s);$("sub").textContent=T("zaznaczone");arc("c2",0,Math.min(1,s/used));arc("c1",Math.min(1,s/used),1-Math.min(1,s/used));
  $("go").textContent=s?T("Do Kosza {1}",size(s)):T("Przenieś do Kosza");$("go").disabled=busy||!s;for(const f of boxes)f()}
-function showTab(){for(const i of[0,1,2,3])$("t"+i).setAttribute("aria-selected",i===tab);if(tab===3){if(D){view("desk");drawStage();refreshD()}else readDesk();return}if(!tab){if(cleanV==="msg")return scan();view(cleanV);if(cleanV==="list")refresh();else{$("again").hidden=false;$("again").textContent=T("Analizuj ponownie");$("go").disabled=true;$("go").textContent=T("Wyczyść");$("big").textContent="–";$("sub").textContent="";$("legend").hidden=true}return}
+function showTab(){for(const i of[0,1,2,3,4])$("t"+i).setAttribute("aria-selected",i===tab);if(tab===3){if(D){view("desk");drawStage();refreshD()}else readDesk();return}if(tab===4)return readAuto();if(!tab){if(cleanV==="msg")return scan();view(cleanV);if(cleanV==="list")refresh();else{$("again").hidden=false;$("again").textContent=T("Analizuj ponownie");$("go").disabled=true;$("go").textContent=T("Wyczyść");$("big").textContent="–";$("sub").textContent="";$("legend").hidden=true}return}
  if(!E){renderDrives();view("drv")}else{boxes=[];tab===1?renderBig():renderDup();view(tab===1?"big":"dup")}refreshF()}
 function renderDrives(){const V=$("vDrv");V.replaceChildren(el("h3",0,T("Które dyski sprawdzić?")),el("p",0,T("Szukam dużych plików i folderów, z których dawno nie korzystasz, oraz duplikatów od 10 MB. Pomijam foldery Windows i dane programów. Niczego nie zaznaczam za Ciebie. Na dyskach talerzowych analiza może potrwać kilka minut.")));
  for(const d of drives){const r=el("label","drv"),c=el("input"),b=el("div","cap"),i=el("i");c.type="checkbox";c.checked=pickD.has(d.path);c.onchange=()=>{c.checked?pickD.add(d.path):pickD.delete(d.path);refreshF()};i.style.width=(d.total-d.free)/d.total*100+"%";b.append(i);r.append(c,el("div","name",T("Dysk {1}",d.path.slice(0,2))+(d.label?" "+d.label:"")),el("div","num",T("{1} wolne z {2}",size(d.free),size(d.total))),b);V.append(r)}}
@@ -332,6 +334,21 @@ function askUndo(){dm="";const B=$("dB");B.replaceChildren();$("dT").textContent
 $("dNow").onclick=()=>{dAfter=false;paint()};$("dPo").onclick=()=>{dAfter=true;paint()};$("dBig").onclick=()=>{dFull=true;drawStage()};$("dClose").onclick=()=>{dFull=false;drawStage()};
 $("dUndo").onclick=askUndo;$("rnC").onclick=()=>shuffle(false);$("rnA").onclick=()=>shuffle(true);$("rn0").onclick=()=>{dAfter=true;dLay={cats:{},icons:{}};dIdea=null;dHand=new Set();dStay={};dFresh=true;dMode={...D.base};ideas();listCats();replan()};for(const[id,v]of[["dgC",true],["dgI",false]])$(id).onclick=()=>{dWhole=v;$("dgC").setAttribute("aria-pressed",v);$("dgI").setAttribute("aria-pressed",!v)};$("t3").onclick=()=>{tab=3;showTab()};addEventListener("resize",()=>{if(D&&tab===3)drawStage()});addEventListener("keydown",e=>{if(e.key==="Escape"&&dFull){dFull=false;drawStage()}});
 let doneShown=false;
+/* Autostart */
+let A=[],aErr="";
+function readAuto(){setBusy(true);A=[];aErr="";$("legend").hidden=true;$("big").textContent="…";$("sub").textContent=T("Sprawdzam autostart");arc("c2",0,.22);arc("c1",0,0);$("mT").textContent=T("Sprawdzam autostart");$("mS").textContent="";$("mP").hidden=$("stop").hidden=true;view("msg");post({cmd:"startup"})}
+function refreshA(){const n=A.filter(i=>i.enabled).length,x=A.length?n/A.length:0;$("legend").hidden=true;$("again").textContent=T("Odśwież");$("again").hidden=false;$("big").textContent=n;$("sub").textContent=T("włączone przy starcie Windows");arc("c2",0,x);arc("c1",x,1-x)}
+function renderAuto(){const L=$("auto1");L.replaceChildren();$("aAdmin").hidden=admin||!A.some(i=>i.admin);
+ if(aErr!==""){const e=el("div","say bad");e.append(el("b",0,T("Nie udało się zmienić")),el("span",0,aErr));L.append(e)}
+ if(!A.length)L.append(el("p","note",T("Nie znalazłem wpisów autostartu.")));
+ for(const g of new Set(A.map(i=>i.source))){const a=A.filter(i=>i.source===g),h=el("h2",0,g);h.append(el("span","num",a.length));L.append(h);
+  for(const i of a){const lock=i.admin&&!admin,r=el("div","item"),w=el("div","auto"+(i.enabled?"":" off")),n=el("div","name",i.name),b=el("button","ghost",i.enabled?T("Wyłącz"):T("Włącz"));
+   n.append(el("span","where",[i.detail,i.note,lock?T("Wymaga administratora"):""].filter(Boolean).join(" · ")));b.setAttribute("aria-label",(i.enabled?T("Wyłącz"):T("Włącz"))+": "+i.name);b.dataset.id=i.id;b.disabled=busy||i.readonly||lock;
+   b.onclick=()=>{const y=L.scrollTop;aErr="";setBusy(true);renderAuto();L.scrollTop=y;post({cmd:"startuptoggle",id:i.id,enabled:!i.enabled})};w.append(el("i"),n,b);r.append(w);L.append(r)}}
+ refreshA()}
+Object.assign(H,{startup(m){setBusy(false);A=m.items;view("auto");renderAuto()},
+ startupdone(m){setBusy(false);aErr=m.error===undefined?"":m.error||T("Windows nie przyjął zmiany.");if(!aErr)for(const i of A)if(i.id===m.id)i.enabled=m.enabled;const L=$("auto1"),y=L.scrollTop;renderAuto();L.scrollTop=aErr?0:y;const b=[...L.querySelectorAll("button")].find(b=>b.dataset.id===m.id);b&&b.focus({preventScroll:true})}});
+$("t4").onclick=()=>{tab=4;showTab()};$("aRun").onclick=()=>post({cmd:"admin"});
 window.__on=m=>H[m.type]&&H[m.type](m);
 $("go").onclick=()=>tab===3?askDesk():!tab?post({cmd:"running"}):E?askMove():find();$("no").onclick=()=>$("dlg").close();
 $("dlg").addEventListener("close",()=>{if(dm==="reg")post({cmd:"regskip"});dm="";$("no").textContent=T("Anuluj");$("yes").hidden=false});
@@ -339,7 +356,7 @@ $("safe").onclick=()=>askSafe();
 $("yes").onclick=()=>{const dm0=dm;dm="";$("dlg").close();dm=dm0;if(dm==="reg"){dm="";if(R.some(r=>r.admin)&&!admin){post({cmd:"admin",reg:true});return}const p=[...R.on].map(r=>[r.key,r.value]);setBusy(true);post({cmd:"regclean",picks:p});return}if(dm==="safe"&&!admin){post({cmd:"admin",safe:true});return}if(dm==="safe"||dm==="normal"){work(T("Przygotowuję restart"));$("mP").hidden=$("stop").hidden=true;post({cmd:dm});return}if(dm==="desk"){const o={cmd:"deskapply",...dArgs()};work(T("Porządkuję pulpit"));$("mP").hidden=$("stop").hidden=true;$("big").textContent="…";$("sub").textContent="";post(o);return}if(dm!=="clean"&&dm!=="move")return;if(dm==="move"){const p=picks();work(T("Przenoszę do Kosza"));post({cmd:"recycle",picks:p});return}const ids=chosen().filter(i=>!i.running.length).map(i=>i.id);work(T("Czyszczę dysk"));post({cmd:"clean",ids})};
 [0,1,2].forEach(i=>$("t"+i).onclick=()=>{tab=i;showTab()});$("age").onchange=$("min").onchange=()=>{P.clear();showTab()};
 $("stop").onclick=()=>{$("stop").disabled=true;$("mT").textContent=T("Zatrzymuję");post({cmd:"stop"})};
-$("again").onclick=()=>{if(tab===3)return readDesk();if(!tab)return scan();E=null;P.clear();showTab()};$("admin").onclick=()=>post({cmd:"admin"});
+$("again").onclick=()=>{if(tab===3)return readDesk();if(tab===4)return readAuto();if(!tab)return scan();E=null;P.clear();showTab()};$("admin").onclick=()=>post({cmd:"admin"});
 $("selRec").onclick=()=>pick(i=>i.safe);$("selAll").onclick=()=>pick(()=>true);$("selNone").onclick=()=>pick(()=>false);
 addEventListener("contextmenu",e=>e.preventDefault());post({cmd:"hello"});scan();
 </script></body></html>

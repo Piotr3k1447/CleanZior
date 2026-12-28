@@ -1,5 +1,5 @@
 #![windows_subsystem = "windows"]
-use cleaner_core::{ai_brain::{self, Memory}, usage::{self, Usage, RARE_DAYS, DAY}, desktop::{self, Dirs, Icon as Item3, Screen, View}, deskview, engine::{Counters, Engine, Item}, lang, tr, finder::{inside, Finder, Found, Progress}, install::{Place, QUIET, UNINSTALL}, paths::AppPaths, registry::{Leftover, Registry}, safemode, update, win, NAME};
+use cleaner_core::{ai_brain::{self, Memory}, usage::{self, Usage, RARE_DAYS, DAY}, desktop::{self, Dirs, Icon as Item3, Screen, View}, deskview, engine::{Counters, Engine, Item}, lang, tr, finder::{inside, Finder, Found, Progress}, install::{Place, QUIET, UNINSTALL}, paths::AppPaths, registry::{Leftover, Registry}, safemode, startup, update, win, NAME};
 use serde_json::{json, Value};
 use std::{collections::{HashMap, HashSet}, path::PathBuf, os::windows::process::CommandExt, process::Command, sync::{atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering::*}, Arc, Mutex}, thread, time::{Duration, Instant}};
 use tao::{dpi::LogicalSize, event::{Event, WindowEvent}, event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy}, platform::windows::{IconExtWindows, WindowExtWindows}, window::{Icon, Theme, WindowBuilder}};
@@ -261,6 +261,9 @@ impl State {
     }
 
     /// Jedna operacja naraz.
+    fn startup(&self) -> startup::Real {
+        if self.fake { startup::Real::fake(r"Software\CleanerTest-okno", self.dirs.user.with_file_name("Startup")) } else { startup::Real::new() }
+    }
     fn spawn(self: &Arc<Self>, f: impl FnOnce(&State) + Send + 'static) {
         if self.busy.swap(true, SeqCst) { return; }
         let s = self.clone();
@@ -380,6 +383,21 @@ impl State {
             "page" => { let _ = Command::new("explorer.exe").arg("https://github.com/Piotr3k1447/CleanZior/releases/latest").spawn(); }
             "lang" => if let Some(c) = v["code"].as_str().filter(|c| lang::set(c)) { lang::save(&self.eng.paths.local.join("Cleaner"), c); self.send(json!({"type": "lang", "lang": lang::js()})); }
             "scan" => self.spawn(|s| s.scan()),
+            "startup" => self.spawn(|s| { let mut b = s.startup(); s.send(startup::json(&mut b)); }),
+            "startuptoggle" => {
+                let id = v["id"].as_str().unwrap_or("").to_owned();
+                let enabled = v["enabled"] == true;
+                if !id.is_empty() {
+                    self.spawn(move |s| {
+                        let mut b = s.startup();
+                        let out = match startup::set_enabled(&mut b, &id, enabled) {
+                            Ok(()) => json!({"type": "startupdone", "id": id, "enabled": enabled}),
+                            Err(e) => json!({"type": "startupdone", "id": id, "error": e}),
+                        };
+                        s.send(out);
+                    });
+                }
+            }
             "clean" => { let ids = ids(); if !ids.is_empty() { self.spawn(move |s| s.clean(ids)); } }
             "running" => {
                 let pr = win::processes();

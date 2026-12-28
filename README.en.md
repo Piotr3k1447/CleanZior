@@ -68,6 +68,10 @@ The Desktop tab arranges icons by category: games next to games, and programs ne
 - The names of new folders follow the program language. After you change the language, existing folders are still recognized.
 - A backup is saved before any change. Items removed from the desktop go to `%LOCALAPPDATA%\Cleaner\Pulpit` and can be restored one by one or together with the whole layout.
 
+### Startup
+
+The Startup tab shows programs that start when you sign in: from the registry, the Startup folders, the Store and Task Scheduler. You can disable them and enable them again. Entries are not deleted, and disabling a registry or folder entry also shows in Task Manager. Entries for all users and scheduled tasks require administrator rights.
+
 ### Registry
 
 After cleaning, the program checks whether the deleted items left entries in the registry. If so, it asks whether to delete them too and shows their size. This is not a general registry cleaner.
@@ -84,6 +88,7 @@ The Safe Mode button restarts the computer once in Safe Mode and opens the progr
 - Whether the program window works in Safe Mode. If it does not open, the program should show simpler messages.
 - Deleting registry entries that require administrator rights. Other registry deletion was tested on artificial entries.
 - Tidying a desktop on several screens, and with automatic icon arrangement on a real desktop.
+- Disabling real Store apps and entries that require administrator rights in the Startup tab. These were tested on artificial entries.
 - Translations: checked for missing texts and for fitting in the window, but not by native speakers.
 - Computers other than the one the program was made on.
 
