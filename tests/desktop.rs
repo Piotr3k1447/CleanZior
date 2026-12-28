@@ -16,7 +16,7 @@ impl T {
         // Treść sztucznego skrótu to jego cel.
         self.d.icons(self.v.list().unwrap(), |p| Some(Link { target: fs::read_to_string(p).unwrap(), ..Default::default() }), &HashSet::new(), &self.d.prefs())
     }
-    fn plan(&self, rm: &[&String]) -> Plan { plan(&self.icons(), &self.d.prefs().modes, &rm.iter().map(|s| s.to_string()).collect(), &self.d.prefs().layout, &Fake::screen(), &self.d.user) }
+    fn plan(&self, rm: &[&String]) -> Plan { plan(&self.icons(), &self.d.prefs().modes, &rm.iter().map(|s| s.to_string()).collect(), &self.d.prefs().layout, &Fake::screen(), &self.d.folders()) }
     fn tree(&self) -> Vec<(String, String)> {
         fn go(p: &std::path::Path, o: &mut Vec<(String, String)>) { for e in fs::read_dir(p).unwrap().flatten() { let p = e.path(); if p.is_dir() { o.push((p.to_string_lossy().into(), "<dir>".into())); go(&p, o) } else { o.push((p.to_string_lossy().into(), fs::read_to_string(&p).unwrap())) } } }
         let mut o = vec![]; go(&self.d.user, &mut o); go(&self.d.public, &mut o); o.sort(); o
@@ -105,7 +105,7 @@ fn uklad_nie_naklada_ikon() {
     let mk = |n: usize, cat: &str| -> Vec<Icon> { (0..n).map(|i| Icon { path: format!(r"C:\D\{cat}{i}"), name: format!("{i}"), x: 31, y: 2, cat: cat.into(), own: true, public: false, link: None, broken: false, dup: None, dir: false, hold: None, stay: None, last: None, uses: 0, rare: false }).collect() };
     let s = Fake::screen(); let desk = PathBuf::from(r"C:\D"); let modes = HashMap::new();
     for (a, b, c, over) in [(26, 7, 61, 0), (90, 90, 10, 0), (150, 50, 1, 11), (3, 1, 0, 0)] {
-        let v = [mk(a, "Gry"), mk(b, "AI"), mk(c, "Foldery")].concat(); let p = plan(&v, &modes, &HashSet::new(), &Layout::default(), &s, &desk);
+        let v = [mk(a, "Gry"), mk(b, "AI"), mk(c, "Foldery")].concat(); let p = plan(&v, &modes, &HashSet::new(), &Layout::default(), &s, &Folders::at(&desk, &Default::default()));
         assert_eq!(p.over, over);
         let u: HashSet<_> = p.cells.iter().map(|c| (c.x, c.y)).collect(); assert_eq!(u.len(), p.cells.len());
         assert!(p.cells.iter().all(|c| c.x >= 0 && c.x + s.icon <= s.ww && c.y >= 0 && c.y + s.icon <= s.wh && (c.x - 31) % 100 == 0));
@@ -116,7 +116,7 @@ fn many(spec: &[(usize, &str, i32)]) -> Vec<Icon> {
     spec.iter().flat_map(|(n, cat, x)| (0..*n).map(move |i| Icon { path: format!(r"C:\D\{cat}{i}"), name: format!("{i:02}"), x: *x, y: 2, cat: cat.to_string(), own: true, public: false, link: None, broken: false, dup: None, dir: false, hold: None, stay: None, last: None, uses: 0, rare: false })).collect()
 }
 fn lay(v: &[Icon], l: &Layout) -> Plan {
-    let s = Fake::screen(); let p = plan(v, &HashMap::new(), &HashSet::new(), l, &s, std::path::Path::new(r"C:\D"));
+    let s = Fake::screen(); let p = plan(v, &HashMap::new(), &HashSet::new(), l, &s, &Folders::at(std::path::Path::new(r"C:\D"), &Default::default()));
     let u: HashSet<_> = p.cells.iter().map(|c| (c.x, c.y)).collect();
     assert!(p.over == 0 && u.len() == v.len() && p.cells.iter().all(|c| c.x + 48 <= s.ww && c.y + 48 <= s.wh && c.col >= 0 && c.row >= 0), "nic się nie nakłada i nic nie znika"); p
 }
@@ -169,7 +169,7 @@ fn foldery_trafiaja_do_jednego_a_uzywane_zostaja() {
     assert_eq!(hold(&u("Bot"), &run, &links).unwrap(), "Działa z niego BOT.exe"); assert_eq!(hold(&u("Gra"), &run, &links).unwrap(), "Prowadzi do niego skrót „Moja gra”");
     assert!(hold(&u("Gra 2"), &run, &links).is_none() && hold(&u("Zwykły"), &run, &links).is_none() && hold(&u("Repo"), &run, &links).unwrap().contains("projekt"));
     let arg = [("Skrypt".to_string(), Link { target: "x.exe".into(), args: format!("-dir \"{}\"", u("Gra 2")), ..Default::default() })]; assert!(hold(&u("Gra 2"), &[], &arg).is_some() && hold(&u("Gra"), &[], &arg).is_none());
-    let go = |t: &T| { let mut v = t.icons(); for i in v.iter_mut().filter(|i| i.dir) { i.hold = hold(&i.path, &run, &links); } plan(&v, &t.d.prefs().modes, &HashSet::new(), &Layout::default(), &Fake::screen(), &t.d.user) };
+    let go = |t: &T| { let mut v = t.icons(); for i in v.iter_mut().filter(|i| i.dir) { i.hold = hold(&i.path, &run, &links); } plan(&v, &t.d.prefs().modes, &HashSet::new(), &Layout::default(), &Fake::screen(), &t.d.folders()) };
     let names = |p: &Plan| { let mut v: Vec<String> = p.moves.iter().map(|m| m.0.rsplit('\\').next().unwrap().to_string()).collect(); v.sort(); v };
     let p = go(&t); assert_eq!(names(&p), ["Gra 2", "Wersja-1.0.9", "Zwykły"]);
     let (tree, pos) = (t.tree(), t.pos()); let r = t.d.apply(&t.v, &p, "k").unwrap(); assert!(r.failed.is_empty() && r.moved == 3 && r.placed == p.cells.len());

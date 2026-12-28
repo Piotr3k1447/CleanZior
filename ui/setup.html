@@ -23,12 +23,14 @@ input:checked{background:var(--mint);border-color:var(--mint)}input:checked::aft
 <label id="opt"><input type="checkbox" id="desk" checked>Dodaj skrót na pulpicie</label>
 <div class="acts"><button class="no" id="no">Anuluj</button><button class="go" id="go"></button></div>
 <script>
+const LG=window.__lang||{texts:{},locale:"pl-PL"},T=(k,...a)=>(LG.texts[k]??k).replace(/\{(\d)\}/g,(m,n)=>a[n-1]??m);document.documentElement.lang=LG.locale;
+for(const e of[document.querySelector("#no"),document.querySelector("#opt").lastChild])e.textContent=T(e.textContent);
 const $=i=>document.getElementById(i),post=o=>window.ipc.postMessage(JSON.stringify(o));let done=false;
 window.__on=m=>{
  $("msg").className=m.error?"bad":"";$("go").disabled=false;
- if(m.type==="start"){$("msg").textContent=`Wersja ${m.version} zainstaluje się w ${m.dir}. Uprawnienia administratora nie są potrzebne.`;$("go").textContent=m.update?"Zaktualizuj":"Zainstaluj";$("go").focus()}
+ if(m.type==="start"){$("msg").textContent=T("Wersja {1} zainstaluje się w {2}. Uprawnienia administratora nie są potrzebne.",m.version,m.dir);$("go").textContent=m.update?T("Zaktualizuj"):T("Zainstaluj");$("go").focus()}
  else if(m.error){$("msg").textContent=m.error}
- else{done=true;$("msg").textContent="Gotowe. CleanZior znajdziesz w menu Start, a odinstalujesz go w ustawieniach Windows, na liście aplikacji.";$("opt").hidden=true;$("no").textContent="Zamknij";$("go").textContent="Uruchom CleanZior"}};
+ else{done=true;$("msg").textContent=T("Gotowe. CleanZior znajdziesz w menu Start, a odinstalujesz go w ustawieniach Windows, na liście aplikacji.");$("opt").hidden=true;$("no").textContent=T("Zamknij");$("go").textContent=T("Uruchom CleanZior")}};
 $("go").onclick=()=>{if(done)post({cmd:"run"});else{$("go").disabled=true;post({cmd:"install",desktop:$("desk").checked})}};
 $("no").onclick=()=>post({cmd:"close"});addEventListener("keydown",e=>{if(e.key==="Escape")post({cmd:"close"})});
 post({cmd:"ready"});

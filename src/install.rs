@@ -1,4 +1,5 @@
 //! Instalacja dla bieżącego użytkownika, bez uprawnień administratora: jeden plik exe, skróty i wpis na liście aplikacji.
+use crate::tr;
 use crate::{win, NAME};
 use std::{fs, os::windows::process::CommandExt, path::{Path, PathBuf}, process::Command};
 use windows::{core::{Interface, HSTRING, PWSTR}, Win32::{Foundation::MAX_PATH, System::Com::*, UI::Shell::*}};
@@ -27,7 +28,7 @@ fn shortcut(at: &Path, exe: &Path) -> Result<(), String> {
         let l: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)?;
         l.SetPath(&HSTRING::from(exe))?;
         l.SetWorkingDirectory(&HSTRING::from(exe.parent().unwrap_or(exe)))?;
-        l.SetDescription(&HSTRING::from("Odzyskiwanie miejsca na dysku"))?;
+        l.SetDescription(&HSTRING::from(tr!("Odzyskiwanie miejsca na dysku")))?;
         l.cast::<IPersistFile>()?.Save(&HSTRING::from(at), true)
     })
 }
@@ -53,24 +54,24 @@ impl Place {
     pub fn installed(&self) -> bool { self.exe().is_file() }
 
     pub fn install(&self, bytes: &[u8], desktop: bool) -> Result<(), String> {
-        fs::create_dir_all(&self.dir).map_err(|e| format!("Nie udało się utworzyć folderu {}: {e}", self.dir.display()))?;
+        fs::create_dir_all(&self.dir).map_err(|e| tr!("Nie udało się utworzyć folderu {1}: {2}", self.dir.display(), e))?;
         // Najpierw cały nowy plik obok, potem podmiana, więc przerwana instalacja nie psuje starej wersji.
         let (exe, new) = (self.exe(), self.dir.join(format!("{NAME}.nowy")));
-        fs::write(&new, bytes).map_err(|e| format!("Nie udało się zapisać programu: {e}"))?;
+        fs::write(&new, bytes).map_err(|e| tr!("Nie udało się zapisać programu: {1}", e))?;
         if fs::rename(&new, &exe).is_err() {
             let _ = fs::remove_file(&new);
-            return Err(format!("Nie udało się podmienić programu. Zamknij {NAME} i spróbuj ponownie."));
+            return Err(tr!("Nie udało się podmienić programu. Zamknij {1} i spróbuj ponownie.", NAME));
         }
         let [menu, desk] = self.links();
-        shortcut(&menu, &exe).map_err(|e| format!("Program jest zainstalowany, ale nie udało się dodać skrótu w menu Start: {e}"))?;
-        if desktop { shortcut(&desk, &exe).map_err(|e| format!("Program jest zainstalowany, ale nie udało się dodać skrótu na pulpicie: {e}"))?; }
+        shortcut(&menu, &exe).map_err(|e| tr!("Program jest zainstalowany, ale nie udało się dodać skrótu w menu Start: {1}", e))?;
+        if desktop { shortcut(&desk, &exe).map_err(|e| tr!("Program jest zainstalowany, ale nie udało się dodać skrótu na pulpicie: {1}", e))?; }
         let q = format!("\"{}\"", exe.display());
         let ok = [("DisplayName", NAME.to_string()), ("DisplayVersion", env!("CARGO_PKG_VERSION").into()), ("Publisher", "Nubzior".into()), ("DisplayIcon", exe.to_string_lossy().into_owned()),
             ("InstallLocation", self.dir.to_string_lossy().into_owned()), ("URLInfoAbout", "https://github.com/Piotr3k1447/CleanZior".into()),
             ("UninstallString", format!("{q} {UNINSTALL}")), ("QuietUninstallString", format!("{q} {UNINSTALL} {QUIET}"))]
             .iter().all(|(n, v)| win::user_set(&self.key, n, v))
             & [("EstimatedSize", bytes.len().div_ceil(1024) as u32), ("NoModify", 1), ("NoRepair", 1)].iter().all(|(n, v)| win::user_set_num(&self.key, n, *v));
-        if ok { Ok(()) } else { Err("Program jest zainstalowany, ale nie udało się dodać go do listy aplikacji Windows.".into()) }
+        if ok { Ok(()) } else { Err(tr!("Program jest zainstalowany, ale nie udało się dodać go do listy aplikacji Windows.").into()) }
     }
 
     /// Po aktualizacji: nowy numer wersji na liście aplikacji, jeśli to zainstalowany program.
@@ -86,7 +87,7 @@ impl Place {
         for l in self.links() { if shortcut_target(&l).is_some_and(|t| same(&t, &self.exe())) { let _ = fs::remove_file(&l); } }
         if data { // otwarta wersja portable korzysta z tych samych danych
             let _ = fs::remove_dir_all(self.data.join("WebView2"));
-            let _ = fs::remove_file(self.data.join("usuniete.json"));
+            for f in ["usuniete.json", "jezyk.txt"] { let _ = fs::remove_file(self.data.join(f)); }
             let _ = fs::remove_dir(&self.data); // tylko pusty
         }
         win::user_del_key(&self.key);

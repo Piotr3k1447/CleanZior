@@ -2,7 +2,7 @@
 
 # CleanZior
 
-**by Nubzior** · seria **NubWare**
+**by Nubzior** · seria **NubWare** · [English](README.en.md)
 
 Szybki program do odzyskiwania miejsca na dysku w Windows. Najpierw analizuje, co można usunąć i ile to zajmuje, a usuwa dopiero po Twoim potwierdzeniu.
 
@@ -27,6 +27,14 @@ Od wersji 1.2.0 program przy starcie pyta GitHuba, czy jest nowsze wydanie. Nie 
 
 Wersje 1.0.0 i 1.1.0 trzeba zaktualizować ręcznie.
 
+## Języki
+
+Polski, English, Deutsch, Español, Français, Italiano, Português (Brasil), Русский, Українська, Türkçe, 简体中文, 日本語, 한국어.
+
+Program uruchamia się w języku Windows, a gdy go nie ma, po angielsku. Język zmienisz na dole lewego panelu, a program zapamięta wybór.
+
+Tłumaczenia zrobiła AI i nie sprawdzały ich osoby, dla których to język ojczysty. Błąd można [zgłosić na GitHubie](../../issues). Nowy język to jeden plik w folderze `lang`. Jak go dodać, opisuje [angielskie README](README.en.md#languages).
+
 ## Co robi
 
 | Zakładka | Co znajduje | Jak usuwa |
@@ -48,6 +56,7 @@ Zakładka „Pulpit” układa ikony kategoriami: gry obok gier, a programy obok
 - Foldery zbiera w „Foldery do uporządkowania”. Te, z których korzysta działający program lub skrót, i projekty programistyczne zostają na miejscu, chyba że sam je zaznaczysz.
 - Skróty nieużywane od ponad 60 dni proponuje przenieść do folderu „Rzadko używane” i podaje datę. Datę bierze z historii uruchomień Windows, a dla gier ze Steama z plików Steama. Gdy daty nie zna, pisze o tym i niczego nie zaznacza.
 - `ai_brain` proponuje kilka układów, np. „Najczęściej używane pod ręką” albo „Minimalny”, i uczy się z tych, które zatwierdzisz. To zestaw reguł z pamięcią wyborów, a nie model językowy. Działa na Twoim komputerze i niczego nie wysyła.
+- Nowe foldery dostają nazwy w języku programu. Po zmianie języka program nadal rozpoznaje te, które już utworzył.
 - Kliknij ikonę na podglądzie, żeby zmienić jej kategorię. Program zapamięta poprawkę.
 - Przed zmianami zapisuje kopię. Rzeczy usunięte z pulpitu trafiają do `%LOCALAPPDATA%\Cleaner\Pulpit`, skąd można je przywrócić pojedynczo lub razem z całym układem.
 
@@ -67,6 +76,7 @@ Przed usunięciem zapisuje kopię `.reg` w `%LOCALAPPDATA%\Cleaner\Kopie rejestr
 - Czy okno programu działa w trybie awaryjnym. Jeśli się nie otworzy, program ma pokazać prostsze komunikaty.
 - Usuwania wpisów rejestru wymagających administratora. Pozostałe usuwanie z rejestru sprawdzono na sztucznych wpisach.
 - Porządkowania pulpitu na kilku ekranach i z włączonym autorozmieszczaniem ikon na prawdziwym pulpicie. Autorozmieszczanie sprawdzono tylko na sztucznym.
+- Tłumaczeń przez osoby, dla których to język ojczysty. Sprawdzono tylko, czy nie brakuje tekstów i czy mieszczą się w oknie.
 - Działania na innych komputerach niż ten, na którym program powstał.
 
 Usuwanie w zakładce „Czyszczenie” jest nieodwracalne, więc przejrzyj listę przed kliknięciem.
@@ -99,6 +109,7 @@ cargo run --release --example find D:\
 | `src/registry.rs` | Wpisy w rejestrze |
 | `src/safemode.rs` | Tryb awaryjny |
 | `src/ai_brain.rs`, `src/usage.rs` | Propozycje układu i daty ostatniego użycia |
+| `src/lang.rs`, `lang/` | Języki |
 | `src/update.rs` | Aktualizacje z GitHuba |
 | `src/install.rs`, `src/setup.rs` | Instalacja, odinstalowanie i okno instalatora |
 | `ui/` | Wygląd |

@@ -2,6 +2,13 @@
 
 Pierwsze wydanie to 1.0.0. Wersje 0.x opisują wcześniejsze etapy pracy i nie były wydane.
 
+## 1.3.1 (2026-12-28)
+
+- 13 języków: polski, angielski, niemiecki, hiszpański, francuski, włoski, portugalski (Brazylia), rosyjski, ukraiński, turecki, chiński uproszczony, japoński i koreański.
+- Program i instalator uruchamiają się w języku Windows. Język można zmienić na dole lewego panelu.
+- Foldery na pulpicie dostają nazwy w wybranym języku, a te utworzone wcześniej są nadal rozpoznawane.
+- README po angielsku.
+
 ## 1.3.0 (2026-12-28)
 
 - Foldery z pulpitu trafiają do jednego folderu „Foldery do uporządkowania”.

@@ -1,0 +1,7 @@
+{
+  "code": "pl",
+  "name": "Polski",
+  "locale": "pl-PL",
+  "plural": ["one", "few", "many"],
+  "texts": {}
+}

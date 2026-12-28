@@ -1,5 +1,5 @@
 #![windows_subsystem = "windows"]
-use cleaner_core::{ai_brain::{self, Memory}, usage::{self, Usage, RARE_DAYS, DAY}, desktop::{self, Dirs, Icon as Item3, Screen, View}, deskview, engine::{Counters, Engine, Item}, finder::{inside, Finder, Found, Progress}, install::{Place, QUIET, UNINSTALL}, paths::AppPaths, registry::{Leftover, Registry}, safemode, update, win, NAME};
+use cleaner_core::{ai_brain::{self, Memory}, usage::{self, Usage, RARE_DAYS, DAY}, desktop::{self, Dirs, Icon as Item3, Screen, View}, deskview, engine::{Counters, Engine, Item}, lang, tr, finder::{inside, Finder, Found, Progress}, install::{Place, QUIET, UNINSTALL}, paths::AppPaths, registry::{Leftover, Registry}, safemode, update, win, NAME};
 use serde_json::{json, Value};
 use std::{collections::{HashMap, HashSet}, path::PathBuf, os::windows::process::CommandExt, process::Command, sync::{atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering::*}, Arc, Mutex}, thread, time::{Duration, Instant}};
 use tao::{dpi::LogicalSize, event::{Event, WindowEvent}, event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy}, platform::windows::{IconExtWindows, WindowExtWindows}, window::{Icon, Theme, WindowBuilder}};
@@ -188,7 +188,7 @@ impl State {
         // ai_brain liczy na tym samym, co zobaczy użytkownik: zaznaczone zepsute i podwójne skróty znikają.
         let gone: HashSet<String> = icons.iter().filter(|i| (i.broken || i.dup.is_some()) && (i.own || i.public && win::is_admin())).map(|i| i.path.clone()).collect();
         let mem = Memory::load(&self.dirs.store);
-        let ideas: Vec<Value> = ai_brain::propose(&icons, &self.dirs.prefs().modes, &gone, &s, &self.dirs.user, &mem, win::now_unix()).into_iter().map(|i| json!({"id": i.id, "name": i.name, "why": i.why, "modes": i.modes, "stay": i.stay, "layout": i.layout.json(), "liked": mem.liked.get(i.id).is_some_and(|x| *x > 0.),
+        let ideas: Vec<Value> = ai_brain::propose(&icons, &self.dirs.prefs().modes, &gone, &s, &self.dirs.folders(), &mem, win::now_unix()).into_iter().map(|i| json!({"id": i.id, "name": i.name, "why": i.why, "modes": i.modes, "stay": i.stay, "layout": i.layout.json(), "liked": mem.liked.get(i.id).is_some_and(|x| *x > 0.),
             "dots": i.cells.iter().map(|c| json!([c.col, c.row, desktop::CATS.iter().position(|k| k.0 == c.cat)])).collect::<Vec<_>>()})).collect();
         *self.desk.lock().unwrap() = Some((icons, s.clone()));
         self.send(json!({"type": "desk", "ideas": ideas, "base": desktop::CATS.iter().map(|c| (c.0.to_owned(), json!(c.1))).collect::<serde_json::Map<_, _>>(), "since": *self.since.lock().unwrap(), "icons": list, "cats": desktop::CATS.iter().map(|c| c.0).collect::<Vec<_>>(), "modes": self.dirs.prefs().modes, "layout": self.dirs.prefs().layout.json(), "backups": self.js_backups(), "note": note, "admin": win::is_admin(),
@@ -197,7 +197,7 @@ impl State {
     fn plan(&self, c: &Choice) -> Option<desktop::Plan> {
         let (mut icons, s) = self.desk.lock().unwrap().clone()?; // kopia, bo oglądana propozycja nie może wpływać na następną
         for i in icons.iter_mut() { if c.fresh { i.stay = None; } if let Some(x) = c.cats.get(&i.path) { i.cat = x.clone(); } if let Some(x) = c.stay.get(&i.path) { i.stay = Some(*x); } }
-        Some(desktop::plan(&icons, &c.modes, &c.remove, &c.layout, &s, &self.dirs.user))
+        Some(desktop::plan(&icons, &c.modes, &c.remove, &c.layout, &s, &self.dirs.folders()))
     }
     /// Zapamiętuje poprawki kategorii i wylicza podgląd.
     fn desk_plan(&self, mut c: Choice, random: Option<(bool, u64)>) {
@@ -227,7 +227,7 @@ impl State {
         // Zmieniamy tylko to, co było w podglądzie.
         let before: Option<HashSet<String>> = self.desk.lock().unwrap().as_ref().map(|d| d.0.iter().map(|i| i.path.clone()).collect());
         let now = self.view.list().map(|l| l.into_iter().map(|r| r.path).collect::<HashSet<_>>());
-        if now.is_ok() && now.ok() != before { return self.desk(json!({"error": "Pulpit zmienił się od czasu podglądu, więc nic nie ruszałem. Sprawdź nowy podgląd i spróbuj jeszcze raz."})); }
+        if now.is_ok() && now.ok() != before { return self.desk(json!({"error": tr!("Pulpit zmienił się od czasu podglądu, więc nic nie ruszałem. Sprawdź nowy podgląd i spróbuj jeszcze raz.")})); }
         let Some(p) = self.plan(&c) else { return };
         let r = self.dirs.apply(&*self.view, &p, &win::stamp());
         if r.is_ok() {
@@ -301,7 +301,7 @@ impl State {
                 let c = &cs[n];
                 if c.stop.load(Relaxed) { break; }
                 *current.lock().unwrap() = (n, it.name.clone());
-                let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.eng.clean(it, c))).unwrap_or(Err("nieoczekiwany błąd".into()));
+                let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.eng.clean(it, c))).unwrap_or(Err(tr!("nieoczekiwany błąd").into()));
                 results.push(json!({"id": id, "name": it.name, "freed": c.freed.load(Relaxed), "failed": c.failed.load(Relaxed), "skipped": r.err()}));
             }
             finished.store(true, Relaxed);
@@ -350,24 +350,24 @@ impl State {
     /// Restart w trybie awaryjnym, dopiero po potwierdzeniu w oknie.
     fn safe_restart(&self) {
         let exe = std::env::current_exe().map(|e| e.to_string_lossy().into_owned()).unwrap_or_default();
-        let r = if win::is_admin() { safemode::enter(&mut safemode::Real, &exe) } else { Err("Potrzebne są uprawnienia administratora.".into()) };
+        let r = if win::is_admin() { safemode::enter(&mut safemode::Real, &exe) } else { Err(tr!("Potrzebne są uprawnienia administratora.").into()) };
         self.send(json!({"type": "restart", "error": r.err()}));
     }
 
     /// Gdy okno nie działa (np. w trybie awaryjnym), zostają zwykłe okienka Windows i tylko zalecane pozycje.
     fn plain(&self) {
-        let gb = |n: u64| format!("{:.1} GB", n as f64 / (1u64 << 30) as f64).replace('.', ",");
+        let gb = |n: u64| { let s = format!("{:.1} GB", n as f64 / (1u64 << 30) as f64); if ["en", "zh", "ja", "ko"].iter().any(|c| lang::js()["code"].as_str().unwrap_or("").starts_with(c)) { s } else { s.replace('.', ",") } };
         let admin = win::is_admin();
         let items: Vec<Item> = self.eng.analyze().into_iter().filter(|i| i.safe && (admin || !i.admin)).collect();
-        if items.is_empty() { win::message("Pełne okno programu nie działa w tym trybie. Nie znalazłem niczego zalecanego do usunięcia.", false); return; }
+        if items.is_empty() { win::message(&tr!("Pełne okno programu nie działa w tym trybie. Nie znalazłem niczego zalecanego do usunięcia."), false); return; }
         let mut list: Vec<&Item> = items.iter().collect();
         list.sort_by_key(|i| std::cmp::Reverse(i.size));
         let names: Vec<String> = list.iter().map(|i| format!("{}: {}", i.name, gb(i.size))).collect();
         let sum = items.iter().map(|i| i.size).sum();
-        if !win::message(&format!("Pełne okno programu nie działa w tym trybie, ale mogę usunąć zalecane pozycje ({}):\n\n{}\n\nUsunąć je na stałe?", gb(sum), names.join("\n")), true) { return; }
+        if !win::message(&tr!("Pełne okno programu nie działa w tym trybie, ale mogę usunąć zalecane pozycje ({1}):\n\n{2}\n\nUsunąć je na stałe?", gb(sum), names.join("\n")), true) { return; }
         let c = Counters::default();
         let skipped = items.iter().filter(|i| self.eng.clean(i, &c).is_err()).count();
-        win::message(&format!("Gotowe. Zwolniono {}. Pominięte pozycje: {skipped}. Następny restart uruchomi normalny Windows.", gb(c.freed.load(Relaxed))), false);
+        win::message(&tr!("Gotowe. Zwolniono {1}. Pominięte pozycje: {2}. Następny restart uruchomi normalny Windows.", gb(c.freed.load(Relaxed)), skipped), false);
     }
 
     fn handle(self: &Arc<Self>, body: &str) {
@@ -378,6 +378,7 @@ impl State {
             "hello" => self.updates(),
             "update" => self.spawn(|s| s.update()),
             "page" => { let _ = Command::new("explorer.exe").arg("https://github.com/Piotr3k1447/CleanZior/releases/latest").spawn(); }
+            "lang" => if let Some(c) = v["code"].as_str().filter(|c| lang::set(c)) { lang::save(&self.eng.paths.local.join("Cleaner"), c); self.send(json!({"type": "lang", "lang": lang::js()})); }
             "scan" => self.spawn(|s| s.scan()),
             "clean" => { let ids = ids(); if !ids.is_empty() { self.spawn(move |s| s.clean(ids)); } }
             "running" => {
@@ -440,20 +441,21 @@ fn uninstall(quiet: bool) {
     // Tylko zainstalowany program odinstalowuje sam siebie. Wersja portable nic tu nie zmienia.
     let me = std::env::current_exe().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
     if me != p.exe().to_string_lossy().to_lowercase() { return; }
-    if !quiet && !win::message(&format!("Odinstalować {NAME}? Kopie rejestru i pulpitu zostaną na dysku."), true) { return; }
+    if !quiet && !win::message(&tr!("Odinstalować {1}? Kopie rejestru i pulpitu zostaną na dysku.", NAME), true) { return; }
     // Inne okna programu: dowolne oraz te, które działają z folderu instalacji.
     let others = || win::process_list().into_iter().filter(|p| p.0 == NAME.to_lowercase() && p.1 != std::process::id())
         .map(|p| win::process_path(p.1).is_none_or(|x| x.to_lowercase() == me)).collect::<Vec<_>>();
     while others().contains(&true) {
         if quiet { std::process::exit(1); }
-        if !win::message(&format!("{NAME} jest jeszcze otwarty. Zamknij jego okno i wybierz Tak, aby odinstalować."), true) { return; }
+        if !win::message(&tr!("{1} jest jeszcze otwarty. Zamknij jego okno i wybierz Tak, aby odinstalować.", NAME), true) { return; }
     }
     p.uninstall(others().is_empty());
-    if !quiet { win::message(&format!("{NAME} został odinstalowany."), false); }
+    if !quiet { win::message(&tr!("{1} został odinstalowany.", NAME), false); }
     p.remove_exe();
 }
 
 fn main() {
+    if let Some(p) = Place::real() { lang::init(&p.data); }
     if std::env::args().any(|a| a == UNINSTALL) { return uninstall(std::env::args().any(|a| a == QUIET)); }
     let Some(paths) = AppPaths::real() else { return };
     let data = paths.local.join("Cleaner").join("WebView2");
@@ -467,6 +469,7 @@ fn main() {
         reg = Registry::fake(r"Software\CleanerTest-okno");
         drives = vec![(r.to_string_lossy().into_owned(), "test".into())];
     }
+    lang::init(&paths.local.join("Cleaner"));
     let (user, public) = (deskview::user_dir().unwrap_or_else(|| paths.profile.join("Desktop")), deskview::public_dir().unwrap_or_default());
     #[allow(unused_mut)]
     let (mut dirs, mut view, mut fake): (Dirs, Box<dyn View + Send + Sync>, bool) = (Dirs { user, public, store: paths.local.join("Cleaner").join("Pulpit") }, Box::new(deskview::Real), false);
@@ -507,6 +510,7 @@ fn main() {
     let builder = match std::env::var("CLEANER_TEST_JS").ok().and_then(|f| std::fs::read_to_string(f).ok()) { Some(j) => builder.with_initialization_script(j), None => builder };
     let view = builder
         .with_background_color((14, 17, 22, 255))
+        .with_initialization_script(format!("window.__lang={}", lang::js()))
         .with_html(include_str!("../ui/index.html"))
         .with_navigation_handler(|u| u.starts_with("about:") || u.starts_with("data:text/html"))
         .with_asynchronous_custom_protocol("pulpit".into(), move |_, r, out| { let _ = pics.send((r.uri().path().to_owned(), out)); })

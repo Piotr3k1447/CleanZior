@@ -2,6 +2,7 @@
 //!
 //! Nie zmieniamy zwykłego wpisu startowego. Powstaje jego kopia z trybem awaryjnym, a `bootsequence` wskazuje ją
 //! tylko na najbliższy start. Każdy następny wraca do normalnego Windows, nawet gdy Cleaner się nie otworzy.
+use crate::tr;
 use crate::win;
 use std::{os::windows::process::CommandExt, path::PathBuf, process::Command};
 
@@ -31,15 +32,15 @@ pub fn guid(s: &str) -> Option<String> {
 
 /// Przygotowuje jednorazowy start i uruchamia komputer ponownie. Przy każdym błędzie wycofuje zmiany.
 pub fn enter(s: &mut dyn System, exe: &str) -> Result<(), String> {
-    if s.encrypted() { return Err("Dysk C jest zaszyfrowany BitLockerem. Po takim restarcie Windows mógłby zażądać klucza odzyskiwania, więc niczego nie zmieniłem.".into()); }
-    if !cleanup(s) { return Err("Nie udało się usunąć wcześniejszego wpisu trybu awaryjnego, więc niczego nowego nie dodałem.".into()); }
+    if s.encrypted() { return Err(tr!("Dysk C jest zaszyfrowany BitLockerem. Po takim restarcie Windows mógłby zażądać klucza odzyskiwania, więc niczego nie zmieniłem.").into()); }
+    if !cleanup(s) { return Err(tr!("Nie udało się usunąć wcześniejszego wpisu trybu awaryjnego, więc niczego nowego nie dodałem.").into()); }
     let r = prepare(s, exe).and_then(|_| s.restart());
     if r.is_err() { cleanup(s); }
     r
 }
 fn prepare(s: &mut dyn System, exe: &str) -> Result<(), String> {
-    let out = s.bcd(&["/copy", "{current}", "/d", &format!("{} (tryb awaryjny)", crate::NAME)])?;
-    let id = guid(&out).ok_or("Nie rozpoznałem nowego wpisu startowego.")?;
+    let out = s.bcd(&["/copy", "{current}", "/d", &tr!("{1} (tryb awaryjny)", crate::NAME)])?;
+    let id = guid(&out).ok_or(tr!("Nie rozpoznałem nowego wpisu startowego."))?;
     if let Err(e) = s.put(KEY, ENTRY, &id) { let _ = s.bcd(&["/delete", &id]); return Err(e); }
     s.bcd(&["/set", &id, "safeboot", "minimal"])?;
     s.bcd(&["/displayorder", &id, "/remove"])?; // bez dodatkowego menu przy starcie
@@ -62,11 +63,11 @@ pub struct Real;
 fn system32(exe: &str) -> PathBuf { PathBuf::from(std::env::var_os("SystemRoot").unwrap_or_else(|| r"C:\Windows".into())).join("System32").join(exe) }
 fn run(exe: &str, args: &[&str]) -> Result<String, String> {
     let o = Command::new(system32(exe)).args(args).creation_flags(0x0800_0000).output().map_err(|e| format!("{exe}: {e}"))?;
-    if o.status.success() { Ok(String::from_utf8_lossy(&o.stdout).into_owned()) } else { Err(format!("Windows odrzucił polecenie {exe} {} (kod {}).", args.join(" "), o.status.code().unwrap_or(-1))) }
+    if o.status.success() { Ok(String::from_utf8_lossy(&o.stdout).into_owned()) } else { Err(tr!("Windows odrzucił polecenie {1} {2} (kod {3}).", exe, args.join(" "), o.status.code().unwrap_or(-1))) }
 }
 impl System for Real {
     fn bcd(&mut self, a: &[&str]) -> Result<String, String> { run("bcdedit.exe", a) }
-    fn put(&mut self, k: &str, n: &str, v: &str) -> Result<(), String> { if win::reg_set(k, n, v) { Ok(()) } else { Err("Nie udało się zapisać ustawień w rejestrze.".into()) } }
+    fn put(&mut self, k: &str, n: &str, v: &str) -> Result<(), String> { if win::reg_set(k, n, v) { Ok(()) } else { Err(tr!("Nie udało się zapisać ustawień w rejestrze.").into()) } }
     fn del(&mut self, k: &str, n: &str) { win::reg_del(k, n) }
     fn get(&mut self, k: &str, n: &str) -> Option<String> { win::reg_get(k, n) }
     fn encrypted(&mut self) -> bool {

@@ -1,5 +1,6 @@
 //! Porządkowanie pulpitu: kategorie, układ ikon, foldery na luźne pliki, kopie i cofanie.
 //! Nic nie jest tu kasowane: rzeczy „usuwane” z pulpitu trafiają w całości do folderu kopii.
+use crate::tr;
 use serde_json::{json, Value};
 use std::{collections::{HashMap, HashSet}, fs, path::{Path, PathBuf}, thread, time::Duration};
 
@@ -22,7 +23,19 @@ pub const CATS: &[(&str, bool)] = &[("System", false), ("Gry", false), ("Launche
     ("Grafika i wideo", false), ("Muzyka", false), ("Biuro", false), ("Narzędzia", false), ("Inne programy", false), ("Foldery", true),
     ("Dokumenty", true), ("Zdjęcia i filmy", true), ("Archiwa", true), ("Instalatory", true), ("Inne pliki", true)];
 /// Nazwa folderu, w którym zbieramy kategorię.
-pub fn folder_name(cat: &str) -> &str { if cat == "Foldery" { "Foldery do uporządkowania" } else { cat } }
+fn folder_key(cat: &str) -> &str { if cat == "Foldery" { "Foldery do uporządkowania" } else { cat } }
+/// Nazwa folderu w wybranym języku, bez znaków niedozwolonych w Windows.
+pub fn folder_name(cat: &str) -> String { let n = tr!(@ folder_key(cat)).replace(['\\', '/', ':', '*', '?', '"', '<', '>', '|'], "-"); let n = n.trim().trim_end_matches('.'); if n.is_empty() { folder_key(cat).into() } else { n.into() } }
+fn folder_cats() -> impl Iterator<Item = &'static str> { CATS.iter().map(|c| c.0).chain([RARE]) }
+
+/// Foldery kategorii na pulpicie. Raz utworzony zostaje ten sam także po zmianie języka programu.
+pub struct Folders(HashMap<&'static str, PathBuf>);
+impl Folders {
+    pub fn at(desk: &Path, known: &HashMap<String, PathBuf>) -> Self {
+        Self(folder_cats().map(|c| (c, known.get(c).filter(|d| d.is_dir()).cloned().unwrap_or_else(|| { let n = folder_name(c); let d = desk.join(&n); if d.exists() && !d.is_dir() { desk.join(format!("{n} (folder)")) } else { d } }))).collect())
+    }
+    pub fn has(&self, path: &str) -> bool { self.0.values().any(|d| low(&d.to_string_lossy()) == low(path)) }
+}
 pub const REMOVE: &str = "usuń";
 fn known(c: &str) -> bool { CATS.iter().any(|k| k.0 == c) }
 
@@ -112,10 +125,10 @@ impl Icon {
 pub fn hold(dir: &str, running: &[String], links: &[(String, Link)]) -> Option<String> {
     let d = format!("{}\\", low(dir.trim_end_matches('\\')));
     let quoted = format!("{}\"", d.trim_end_matches('\\'));
-    if let Some(p) = running.iter().find(|p| low(p).starts_with(&d)) { return Some(format!("Działa z niego {}", file_name(p))); }
-    if let Some((n, _)) = links.iter().find(|(_, l)| { let (t, a) = (low(&l.target), low(&l.args)); t.starts_with(&d) || t == d.trim_end_matches('\\') || a.contains(&d) || a.contains(&quoted) }) { return Some(format!("Prowadzi do niego skrót „{n}”")); }
+    if let Some(p) = running.iter().find(|p| low(p).starts_with(&d)) { return Some(tr!("Działa z niego {1}", file_name(p))); }
+    if let Some((n, _)) = links.iter().find(|(_, l)| { let (t, a) = (low(&l.target), low(&l.args)); t.starts_with(&d) || t == d.trim_end_matches('\\') || a.contains(&d) || a.contains(&quoted) }) { return Some(tr!("Prowadzi do niego skrót „{1}”", n)); }
     let project = fs::read_dir(dir).ok()?.flatten().any(|e| { let n = low(&e.file_name().to_string_lossy()); matches!(n.as_str(), ".git" | ".claude" | ".venv" | "venv" | "node_modules" | "cargo.toml" | "package.json" | "pyproject.toml") || n.ends_with(".sln") });
-    project.then(|| "Wygląda na projekt programistyczny".into())
+    project.then(|| tr!("Wygląda na projekt programistyczny").into())
 }
 
 pub struct Dirs { pub user: PathBuf, pub public: PathBuf, /** `%LOCALAPPDATA%\Cleaner\Pulpit` */ pub store: PathBuf }
@@ -128,28 +141,34 @@ fn broken(l: &Link) -> bool {
     b.len() > 3 && b[1] == b':' && b[2] == b'\\' && Path::new(&l.target[..3]).is_dir() && matches!(fs::symlink_metadata(&l.target), Err(e) if e.kind() == std::io::ErrorKind::NotFound)
 }
 
-pub struct Prefs { pub cats: HashMap<String, String>, pub modes: HashMap<String, bool>, pub layout: Layout, /** foldery: czy zostają na pulpicie */ pub stay: HashMap<String, bool> }
+pub struct Prefs { pub cats: HashMap<String, String>, pub modes: HashMap<String, bool>, pub layout: Layout, /** foldery: czy zostają na pulpicie */ pub stay: HashMap<String, bool>, /** foldery kategorii utworzone przez program */ pub folders: HashMap<String, PathBuf> }
 impl Dirs {
     pub fn prefs(&self) -> Prefs {
         let v: Value = fs::read(self.store.join("kategorie.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
         Prefs { cats: v["cats"].as_object().into_iter().flatten().filter_map(|(k, v)| Some((k.clone(), v.as_str().filter(|c| known(c))?.to_owned()))).collect(),
             modes: CATS.iter().map(|c| (c.0.to_owned(), v["modes"][c.0].as_bool().filter(|_| c.0 != "Foldery" || v["v"].as_u64() >= Some(2)).unwrap_or(c.1))).collect(), // 1.2.0 zapisywała „Foldery” bez pytania
-            layout: Layout::read(&v["layout"]), stay: v["stay"].as_object().into_iter().flatten().filter_map(|(k, x)| Some((k.clone(), x.as_bool()?))).collect() }
+            layout: Layout::read(&v["layout"]), stay: v["stay"].as_object().into_iter().flatten().filter_map(|(k, x)| Some((k.clone(), x.as_bool()?))).collect(),
+            // Do wersji 1.3.0 foldery miały zawsze polskie nazwy i nie były zapisywane.
+            folders: match v["v"].as_u64() {
+                Some(n) if n >= 3 => v["folders"].as_object().into_iter().flatten().filter_map(|(k, x)| Some((k.clone(), PathBuf::from(x.as_str()?)))).filter(|x| parent_is(&x.1.to_string_lossy(), &self.user)).collect(),
+                Some(_) => folder_cats().filter_map(|c| { let n = folder_key(c); [self.user.join(n), self.user.join(format!("{n} (folder)"))].into_iter().find(|d| d.is_dir()).map(|d| (c.to_owned(), d)) }).collect(),
+                None => HashMap::new() } }
     }
+    pub fn folders(&self) -> Folders { Folders::at(&self.user, &self.prefs().folders) }
     pub fn save_prefs(&self, p: &Prefs) {
         let _ = fs::create_dir_all(&self.store);
-        let _ = fs::write(self.store.join("kategorie.json"), json!({"v": 2, "cats": p.cats, "modes": p.modes, "layout": p.layout.json(), "stay": p.stay}).to_string());
+        let _ = fs::write(self.store.join("kategorie.json"), json!({"v": 3, "folders": p.folders, "cats": p.cats, "modes": p.modes, "layout": p.layout.json(), "stay": p.stay}).to_string());
     }
 
     pub fn icons(&self, raw: Vec<Raw>, link: impl Fn(&str) -> Option<Link>, games: &HashSet<String>, prefs: &Prefs) -> Vec<Icon> {
-        let made: HashSet<String> = CATS.iter().map(|c| c.0).chain([RARE]).flat_map(|c| { let n = low(&self.user.join(folder_name(c)).to_string_lossy()); [format!("{n} (folder)"), n] }).collect();
+        let made = Folders::at(&self.user, &prefs.folders);
         let mut seen: HashMap<(String, String), String> = HashMap::new();
         let mut v: Vec<Icon> = raw.into_iter().map(|r| {
             let (own, public) = (parent_is(&r.path, &self.user), parent_is(&r.path, &self.public));
             let link = if matches!(ext(&r.path).as_str(), "lnk" | "url") { link(&r.path) } else { None };
             let is_dir = Path::new(&r.path).is_dir();
             let auto = if own || public { classify(&r.path, &r.name, is_dir, link.as_ref(), games) } else { "System" };
-            Icon { cat: prefs.cats.get(&low(&r.path)).cloned().unwrap_or_else(|| auto.into()), broken: link.as_ref().is_some_and(broken), dup: None, dir: own && is_dir && !made.contains(&low(&r.path)), hold: None, last: None, uses: 0, rare: false, stay: prefs.stay.get(&low(&r.path)).copied(), own, public, link, path: r.path, name: r.name, x: r.x, y: r.y }
+            Icon { cat: prefs.cats.get(&low(&r.path)).cloned().unwrap_or_else(|| auto.into()), broken: link.as_ref().is_some_and(broken), dup: None, dir: own && is_dir && !made.has(&r.path), hold: None, last: None, uses: 0, rare: false, stay: prefs.stay.get(&low(&r.path)).copied(), own, public, link, path: r.path, name: r.name, x: r.x, y: r.y }
         }).collect();
         // Z dwóch takich samych skrótów zostaje ten na pulpicie wspólnym, bo jego usunięcie wymaga administratora.
         let mut order: Vec<usize> = (0..v.len()).collect();
@@ -166,11 +185,11 @@ impl Dirs {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Cell { pub path: String, pub name: String, pub cat: String, pub x: i32, pub y: i32, pub col: i32, pub row: i32, /** nowy folder na luźne pliki */ pub folder: bool, pub count: usize }
 #[derive(Default, Debug)]
-pub struct Plan { pub cells: Vec<Cell>, /** (skąd, folder) */ pub moves: Vec<(String, PathBuf)>, pub remove: Vec<String>, /** tyle ikon nie mieści się na ekranie */ pub over: usize }
+pub struct Plan { pub cells: Vec<Cell>, /** (skąd, folder) */ pub moves: Vec<(String, PathBuf)>, /** kategoria i jej folder */ pub folders: HashMap<String, PathBuf>, pub remove: Vec<String>, /** tyle ikon nie mieści się na ekranie */ pub over: usize }
 
 /// Klucz kolejności: części jednej serii stoją obok siebie i po kolei, także gdy numer jest rzymski albo sklejony z nazwą.
 pub fn series(name: &str) -> Vec<(u32, String)> {
-    let n = name.to_lowercase(); let n = n.split(" — skrót").next().unwrap_or(&n).trim_end_matches(".exe").trim_end_matches(".lnk").replace(['™', '®', '\'', '’'], "");
+    let n = name.to_lowercase(); let n = [" — skrót", " - skrót", " - shortcut", " - verknüpfung", " - acceso directo", " - raccourci", " - collegamento", " - atalho", " — ярлык", " - ярлык", " - kısayol", " - 快捷方式", " - ショートカット", " - 바로 가기"].iter().find_map(|s| n.split_once(s)).map_or(n.as_str(), |x| x.0).trim_end_matches(".exe").trim_end_matches(".lnk").replace(['™', '®', '\'', '’'], "");
     let mut o: Vec<(u32, String)> = vec![];
     for w in n.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()) {
         // „gothic2” to „gothic” i „2”. Liczba przed słowem, więc „Gothic 2” jest przed „Gothic Dodatek”.
@@ -198,17 +217,16 @@ fn offset(v: impl Iterator<Item = i32>, fallback: i32) -> i32 {
 }
 
 /// Układ po porządkach. Niczego nie zmienia.
-pub fn plan(icons: &[Icon], modes: &HashMap<String, bool>, remove: &HashSet<String>, lay: &Layout, s: &Screen, desk: &Path) -> Plan {
+pub fn plan(icons: &[Icon], modes: &HashMap<String, bool>, remove: &HashSet<String>, lay: &Layout, s: &Screen, desk: &Folders) -> Plan {
     let mut p = Plan::default();
     let mut groups: Vec<Vec<Cell>> = vec![vec![]; CATS.len()];
-    let dirs: HashMap<&str, PathBuf> = CATS.iter().map(|c| c.0).chain([RARE]).map(|c| { let d = desk.join(folder_name(c)); (c, if d.exists() && !d.is_dir() { desk.join(format!("{} (folder)", folder_name(c))) } else { d }) }).collect();
-    let targets: HashSet<String> = dirs.values().map(|d| low(&d.to_string_lossy())).collect();
+    let dirs = &desk.0;
     let mut count: HashMap<&str, usize> = HashMap::new();
     for i in icons {
         if remove.contains(&i.path) && (i.own || i.public) { p.remove.push(i.path.clone()); continue; }
         let n = CATS.iter().position(|c| c.0 == i.cat).unwrap_or(11); let c = CATS[n].0;
-        let target = targets.contains(&low(&i.path));
-        if !target && i.leaves(modes) { let c = if i.tucked() { RARE } else { c }; p.moves.push((i.path.clone(), dirs[c].clone())); *count.entry(c).or_default() += 1; continue; }
+        let target = desk.has(&i.path);
+        if !target && i.leaves(modes) { let c = if i.tucked() { RARE } else { c }; p.moves.push((i.path.clone(), dirs[c].clone())); p.folders.insert(c.into(), dirs[c].clone()); *count.entry(c).or_default() += 1; continue; }
         groups[n].push(Cell { path: i.path.clone(), name: i.name.clone(), cat: c.into(), x: 0, y: 0, col: 0, row: 0, folder: false, count: 0 });
     }
     let folders = CATS.iter().position(|c| c.0 == "Foldery").unwrap();
@@ -362,14 +380,14 @@ fn file_name(p: &str) -> String { Path::new(p).file_name().map(|n| n.to_string_l
 
 /// Przenosi bez nadpisywania. Między dyskami tylko pliki: kopia, porównanie, dopiero potem usunięcie oryginału.
 fn carry(from: &Path, to: &Path) -> Result<(), String> {
-    if fs::symlink_metadata(to).is_ok() { return Err("miejsce docelowe jest zajęte".into()); }
+    if fs::symlink_metadata(to).is_ok() { return Err(tr!("miejsce docelowe jest zajęte").into()); }
     let Err(e) = fs::rename(from, to) else { return Ok(()) };
-    let say = |e: std::io::Error| match e.raw_os_error() { Some(5) => "brak uprawnień albo jest używane przez inny program".to_string(), Some(32) => "jest używane przez inny program".into(), Some(2 | 3) => "już tego nie ma".into(), _ => e.to_string() };
+    let say = |e: std::io::Error| match e.raw_os_error() { Some(5) => tr!("brak uprawnień albo jest używane przez inny program").to_string(), Some(32) => tr!("jest używane przez inny program").into(), Some(2 | 3) => tr!("już tego nie ma").into(), _ => e.to_string() };
     if e.raw_os_error() != Some(17) || !from.is_file() { return Err(say(e)); }
     let r = (|| { fs::copy(from, to)?; Ok(fs::metadata(from)?.len() == fs::metadata(to)?.len() && same(from, to)?) })();
     match r {
         Ok(true) => fs::remove_file(from).map_err(|e| { let _ = fs::remove_file(to); say(e) }),
-        Ok(false) => { let _ = fs::remove_file(to); Err("kopia różni się od oryginału".into()) }
+        Ok(false) => { let _ = fs::remove_file(to); Err(tr!("kopia różni się od oryginału").into()) }
         Err(e) => { let _ = fs::remove_file(to); Err(say(e)) }
     }
 }
@@ -393,8 +411,8 @@ impl Dirs {
     fn save(&self, b: &Backup) -> Result<(), String> {
         let f = self.file(&b.id); let tmp = f.with_extension("tmp");
         let text = json!({"auto": b.auto, "pos": b.pos, "moves": b.moves, "removed": b.removed, "made": b.made}).to_string();
-        fs::create_dir_all(f.parent().unwrap()).and_then(|_| fs::write(&tmp, &text)).and_then(|_| fs::rename(&tmp, &f)).map_err(|e| format!("Nie udało się zapisać kopii pulpitu: {e}"))?;
-        if fs::read_to_string(&f).is_ok_and(|t| t == text) { Ok(()) } else { Err("Zapisana kopia pulpitu jest niepełna.".into()) }
+        fs::create_dir_all(f.parent().unwrap()).and_then(|_| fs::write(&tmp, &text)).and_then(|_| fs::rename(&tmp, &f)).map_err(|e| tr!("Nie udało się zapisać kopii pulpitu: {1}", e))?;
+        if fs::read_to_string(&f).is_ok_and(|t| t == text) { Ok(()) } else { Err(tr!("Zapisana kopia pulpitu jest niepełna.").into()) }
     }
     /// Zapisane kopie, od najnowszej.
     pub fn backups(&self) -> Vec<Backup> {
@@ -429,9 +447,9 @@ impl Dirs {
 
     /// Zapisuje kopię, a dopiero potem zmienia pulpit.
     pub fn apply(&self, v: &dyn View, p: &Plan, id: &str) -> Result<Report, String> {
-        if p.over > 0 { return Err("Ikony nie mieszczą się na ekranie. Zbierz więcej kategorii w folderach.".into()); }
+        if p.over > 0 { return Err(tr!("Ikony nie mieszczą się na ekranie. Zbierz więcej kategorii w folderach.").into()); }
         let mut b = Backup { id: id.into(), auto: v.auto(None)?, pos: v.list()?.into_iter().map(|r| (r.path, r.x, r.y)).collect(), ..Default::default() };
-        let bin = self.store.join(id).join("Usunięte z pulpitu");
+        let bin = self.store.join(id).join(tr!("Usunięte z pulpitu"));
         let mut taken = HashSet::new();
         let ours = |f: &str| parent_is(f, &self.user) || parent_is(f, &self.public);
         for f in p.remove.iter().filter(|f| ours(f)) { b.removed.push((f.clone(), free(&bin, &file_name(f), Path::new(f).is_dir(), &mut taken).to_string_lossy().into_owned())); }
@@ -442,8 +460,8 @@ impl Dirs {
         // Plan przeniesień jest zapisany przed pierwszą zmianą, więc nawet przerwane porządki da się cofnąć.
         self.save(&b)?;
         let mut r = Report::default();
-        if !b.removed.is_empty() { fs::create_dir_all(&bin).map_err(|e| format!("Nie udało się utworzyć folderu kopii: {e}"))?; }
-        for d in &b.made { fs::create_dir_all(d).map_err(|e| format!("Nie udało się utworzyć folderu {d}: {e}"))?; }
+        if !b.removed.is_empty() { fs::create_dir_all(&bin).map_err(|e| tr!("Nie udało się utworzyć folderu kopii: {1}", e))?; }
+        for d in &b.made { fs::create_dir_all(d).map_err(|e| tr!("Nie udało się utworzyć folderu {1}: {2}", d, e))?; }
         let mut gone = HashSet::new();
         let mut run = |list: &mut Vec<(String, String)>, n: &mut usize| list.retain(|(f, t)| match carry(Path::new(f), Path::new(t)) {
             Ok(()) => { *n += 1; gone.insert(low(f)); true }
@@ -454,6 +472,7 @@ impl Dirs {
         (r.removed, r.moved) = (a, c);
         b.made.retain(|d| fs::remove_dir(d).is_err()); // pusty folder, gdy nic się nie przeniosło
         self.save(&b)?;
+        let mut f = self.prefs(); f.folders.extend(p.folders.iter().filter(|x| x.1.is_dir()).map(|(c, d)| (c.clone(), d.clone()))); self.save_prefs(&f);
         self.refresh(v, &[]);
         if b.auto { v.auto(Some(false))?; }
         let want: Vec<_> = p.cells.iter().map(|c| (c.path.clone(), c.x, c.y)).collect();
@@ -463,7 +482,7 @@ impl Dirs {
 
     /// Przywraca cały pulpit z kopii: pliki, usunięte rzeczy i położenie ikon.
     pub fn undo(&self, v: &dyn View, id: &str) -> Result<Report, String> {
-        let mut b = self.backups().into_iter().find(|b| b.id == id).ok_or("Nie znalazłem tej kopii.")?;
+        let mut b = self.backups().into_iter().find(|b| b.id == id).ok_or(tr!("Nie znalazłem tej kopii."))?;
         let mut r = Report::default(); let (mut a, mut c) = (0, 0);
         let mut back = |list: &mut Vec<(String, String)>, n: &mut usize| list.retain(|(f, t)| {
             // Przerwane porządki: plik nigdy nie opuścił pulpitu.
@@ -483,8 +502,8 @@ impl Dirs {
 
     /// Przywraca jedną rzecz usuniętą z pulpitu.
     pub fn restore(&self, v: &dyn View, id: &str, from: &str) -> Result<(), String> {
-        let mut b = self.backups().into_iter().find(|b| b.id == id).ok_or("Nie znalazłem tej kopii.")?;
-        let n = b.removed.iter().position(|x| x.0 == from).ok_or("Tej rzeczy nie ma już w kopii.")?;
+        let mut b = self.backups().into_iter().find(|b| b.id == id).ok_or(tr!("Nie znalazłem tej kopii."))?;
+        let n = b.removed.iter().position(|x| x.0 == from).ok_or(tr!("Tej rzeczy nie ma już w kopii."))?;
         carry(Path::new(&b.removed[n].1), Path::new(from))?;
         b.removed.remove(n);
         self.save(&b)?; self.refresh(v, &[]);
@@ -493,7 +512,7 @@ impl Dirs {
     /// Usuwa opis kopii i puste foldery. Folder, w którym coś jeszcze jest, zostaje.
     fn forget(&self, id: &str) {
         let _ = fs::remove_file(self.file(id));
-        let _ = fs::remove_dir(self.store.join(id).join("Usunięte z pulpitu")); let _ = fs::remove_dir(self.store.join(id));
+        for n in crate::lang::every("Usunięte z pulpitu") { let _ = fs::remove_dir(self.store.join(id).join(n)); } let _ = fs::remove_dir(self.store.join(id));
     }
 }
 

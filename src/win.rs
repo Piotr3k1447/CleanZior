@@ -1,4 +1,5 @@
 //! Cienka warstwa na Windows API.
+use crate::tr;
 use std::{cell::RefCell, collections::HashSet, mem, os::windows::ffi::OsStrExt, path::Path, ptr};
 use windows_sys::Win32::{
     Foundation::*, Storage::FileSystem::*, System::{Threading::*, Com::*, Diagnostics::ToolHelp::*, Ioctl::*, IO::DeviceIoControl, Registry::*, SystemInformation::GetLocalTime}, UI::{Shell::*, WindowsAndMessaging::*},
@@ -225,7 +226,7 @@ pub fn file_id(f: &std::fs::File) -> Option<u64> {
 
 /// Przenosi do Kosza. Gdy coś się w nim nie mieści, Windows sam pyta, czy usunąć na stałe.
 pub fn recycle(p: &str, hwnd: isize) -> Result<(), String> {
-    if p.encode_utf16().count() >= 260 { return Err("ścieżka jest za długa dla Kosza".into()); }
+    if p.encode_utf16().count() >= 260 { return Err(tr!("ścieżka jest za długa dla Kosza").into()); }
     let mut from = wide(p); from.push(0);
     let code = unsafe {
         let com = CoInitializeEx(ptr::null(), COINIT_APARTMENTTHREADED as u32);
@@ -237,7 +238,7 @@ pub fn recycle(p: &str, hwnd: isize) -> Result<(), String> {
         if r == 0 && o.fAnyOperationsAborted != 0 { -1 } else { r }
     };
     if stat(&long(Path::new(p))).is_none() { return Ok(()); }
-    Err(if code == -1 { "anulowano".into() } else { format!("Windows odmówił usunięcia (kod {code})") })
+    Err(if code == -1 { tr!("anulowano").into() } else { tr!("Windows odmówił usunięcia (kod {1})", code) })
 }
 
 /// Wpisy bieżącego użytkownika (HKEY_CURRENT_USER).
@@ -291,6 +292,14 @@ pub fn message(text: &str, question: bool) -> bool {
     let f = if question { MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2 } else { MB_OK | MB_ICONINFORMATION };
     let r = unsafe { MessageBoxW(ptr::null_mut(), wide(text).as_ptr(), wide(crate::NAME).as_ptr(), f | MB_SETFOREGROUND) };
     r == IDYES || r == IDOK
+}
+
+/// Języki wyświetlania Windows, od najważniejszego.
+pub fn ui_languages() -> Vec<String> {
+    use windows_sys::Win32::Globalization::{GetUserPreferredUILanguages, MUI_LANGUAGE_NAME};
+    let (mut n, mut b, mut len) = (0u32, [0u16; 512], 512u32);
+    if unsafe { GetUserPreferredUILanguages(MUI_LANGUAGE_NAME, &mut n, b.as_mut_ptr(), &mut len) } == 0 { return vec![]; }
+    b[..len.min(512) as usize].split(|c| *c == 0).filter(|s| !s.is_empty()).map(String::from_utf16_lossy).collect()
 }
 
 /// Lokalna data i godzina do nazwy pliku, np. 2026-12-28 18-45-10.

@@ -2,6 +2,7 @@
 //!
 //! To nie jest ogólny czyściciel rejestru. Szukamy tylko w znanych miejscach i tylko wpisów, które wskazują
 //! na usuniętą ścieżkę. Przed usunięciem powstaje plik .reg, którym można wszystko przywrócić.
+use crate::tr;
 use crate::win::{stat, long, wide};
 use std::{fs, path::{Path, PathBuf}, ptr};
 use windows_sys::Win32::{Foundation::ERROR_SUCCESS, System::Registry::*};
@@ -19,7 +20,7 @@ pub struct Leftover {
     pub key: String,
     /// None: cały klucz. Some: tylko ta wartość.
     pub value: Option<String>,
-    pub what: &'static str, pub label: String, pub size: u64, pub admin: bool,
+    pub what: String, pub label: String, pub size: u64, pub admin: bool,
 }
 
 struct Key(HKEY);
@@ -109,8 +110,8 @@ impl Registry {
         if dead.is_empty() { return out; }
         let hit = |t: &str| points_to(t, &dead);
         let (u, m) = (&self.user, &self.machine);
-        let key = |out: &mut Vec<Leftover>, h: &Hive, sub: &str, what, label: String| out.push(Leftover { key: h.full(sub), value: None, what, label, size: h.tree_size(sub), admin: h.admin });
-        let val = |out: &mut Vec<Leftover>, h: &Hive, sub: &str, what, v: &Val, label: String| out.push(Leftover { key: h.full(sub), value: Some(v.name.clone()), what, label, size: v.size(), admin: h.admin });
+        let key = |out: &mut Vec<Leftover>, h: &Hive, sub: &str, what: String, label: String| out.push(Leftover { key: h.full(sub), value: None, what, label, size: h.tree_size(sub), admin: h.admin });
+        let val = |out: &mut Vec<Leftover>, h: &Hive, sub: &str, what: String, v: &Val, label: String| out.push(Leftover { key: h.full(sub), value: Some(v.name.clone()), what, label, size: v.size(), admin: h.admin });
 
         for h in [u, m] { for cv in [CV, CV32] {
             let base = join(cv, "Uninstall");
@@ -122,43 +123,43 @@ impl Registry {
                 if vs.iter().any(|v| v.name.eq_ignore_ascii_case("WindowsInstaller") && v.data.first() == Some(&1)) { continue; }
                 let place = get("InstallLocation");
                 if if place.trim().is_empty() { hit(&get("UninstallString")) || hit(&get("DisplayIcon")) } else { hit(&place) } {
-                    let n = get("DisplayName"); key(&mut out, h, &sub, "Lista zainstalowanych programów", if n.is_empty() { k } else { n });
+                    let n = get("DisplayName"); key(&mut out, h, &sub, tr!("Lista zainstalowanych programów"), if n.is_empty() { k } else { n });
                 }
             }
             let base = join(cv, "App Paths");
             for k in h.keys(&base) {
                 let sub = join(&base, &k);
-                if h.values(&sub).unwrap_or_default().iter().any(|v| v.name.is_empty() && v.text().is_some_and(|t| hit(&t))) { key(&mut out, h, &sub, "Skrót uruchamiania programu", k); }
+                if h.values(&sub).unwrap_or_default().iter().any(|v| v.name.is_empty() && v.text().is_some_and(|t| hit(&t))) { key(&mut out, h, &sub, tr!("Skrót uruchamiania programu"), k); }
             }
             let sub = join(cv, "Run");
-            for v in h.values(&sub).unwrap_or_default() { if v.text().is_some_and(|t| hit(&t)) { val(&mut out, h, &sub, "Uruchamianie razem z Windows", &v, v.name.clone()); } }
+            for v in h.values(&sub).unwrap_or_default() { if v.text().is_some_and(|t| hit(&t)) { val(&mut out, h, &sub, tr!("Uruchamianie razem z Windows"), &v, v.name.clone()); } }
         } }
         // Wpisy, których nazwą jest ścieżka programu.
         for (h, sub, what) in [
-            (u, r"Software\Classes\Local Settings\Software\Microsoft\Windows\Shell\MuiCache", "Zapamiętana nazwa programu"),
-            (u, r"Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers", "Ustawienia zgodności"),
-            (m, r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers", "Ustawienia zgodności"),
-            (u, r"Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Compatibility Assistant\Store", "Historia zgodności"),
-            (u, r"Software\Microsoft\DirectX\UserGpuPreferences", "Wybór karty graficznej"),
-        ] { for v in h.values(sub).unwrap_or_default() { if hit(&v.name) { val(&mut out, h, sub, what, &v, v.name.clone()); } } }
+            (u, r"Software\Classes\Local Settings\Software\Microsoft\Windows\Shell\MuiCache", tr!("Zapamiętana nazwa programu")),
+            (u, r"Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers", tr!("Ustawienia zgodności")),
+            (m, r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers", tr!("Ustawienia zgodności")),
+            (u, r"Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Compatibility Assistant\Store", tr!("Historia zgodności")),
+            (u, r"Software\Microsoft\DirectX\UserGpuPreferences", tr!("Wybór karty graficznej")),
+        ] { for v in h.values(sub).unwrap_or_default() { if hit(&v.name) { val(&mut out, h, sub, what.clone(), &v, v.name.clone()); } } }
         let sub = r"SYSTEM\CurrentControlSet\Services\SharedAccess\Parameters\FirewallPolicy\FirewallRules";
         for v in m.values(sub).unwrap_or_default() {
             let Some(t) = v.text() else { continue };
             if t.split('|').any(|p| p.to_lowercase().starts_with("app=") && hit(p)) {
                 let n = t.split('|').find_map(|p| p.strip_prefix("Name=")).unwrap_or(&v.name).to_string();
-                val(&mut out, m, sub, "Reguła zapory", &v, n);
+                val(&mut out, m, sub, tr!("Reguła zapory"), &v, n);
             }
         }
         let base = r"System\GameConfigStore\Children";
         for k in u.keys(base) {
             let sub = join(base, &k);
-            if let Some(t) = u.values(&sub).unwrap_or_default().iter().find(|v| v.name == "MatchedExeFullPath").and_then(Val::text) { if hit(&t) { key(&mut out, u, &sub, "Pasek gier Windows", t); } }
+            if let Some(t) = u.values(&sub).unwrap_or_default().iter().find(|v| v.name == "MatchedExeFullPath").and_then(Val::text) { if hit(&t) { key(&mut out, u, &sub, tr!("Pasek gier Windows"), t); } }
         }
         for h in [u, m] {
             let base = r"SOFTWARE\Classes\Applications";
             for k in h.keys(base) {
                 let sub = join(base, &k);
-                if h.values(&join(&sub, r"shell\open\command")).unwrap_or_default().iter().any(|v| v.name.is_empty() && v.text().is_some_and(|t| hit(&t))) { key(&mut out, h, &sub, "Otwieranie plików w programie", k); }
+                if h.values(&join(&sub, r"shell\open\command")).unwrap_or_default().iter().any(|v| v.name.is_empty() && v.text().is_some_and(|t| hit(&t))) { key(&mut out, h, &sub, tr!("Otwieranie plików w programie"), k); }
             }
         }
         // Klucze producentów: producent\program, w których każda ścieżka prowadzi do usuniętego miejsca.
@@ -181,16 +182,16 @@ impl Registry {
     pub fn remove(&self, gone: &[String], picked: &[(String, Option<String>)], backups: &Path, stamp: &str) -> Result<(PathBuf, Vec<Leftover>, Vec<Leftover>), String> {
         // Szukamy jeszcze raz: usuwamy tylko to, co nadal pasuje.
         let list: Vec<Leftover> = self.find(gone).into_iter().filter(|l| picked.iter().any(|(k, v)| *k == l.key && *v == l.value)).collect();
-        if list.is_empty() { return Err("Te wpisy już nie istnieją albo pliki wróciły na miejsce.".into()); }
+        if list.is_empty() { return Err(tr!("Te wpisy już nie istnieją albo pliki wróciły na miejsce.").into()); }
         let mut text = String::from("Windows Registry Editor Version 5.00\r\n");
         for l in &list {
-            let (h, sub) = self.hive(&l.key).ok_or("Nieznana gałąź rejestru.")?;
-            export(h, &sub, l.value.as_deref(), &mut text).ok_or("Nie udało się odczytać wszystkich wpisów do kopii, więc niczego nie usunąłem.")?;
+            let (h, sub) = self.hive(&l.key).ok_or(tr!("Nieznana gałąź rejestru."))?;
+            export(h, &sub, l.value.as_deref(), &mut text).ok_or(tr!("Nie udało się odczytać wszystkich wpisów do kopii, więc niczego nie usunąłem."))?;
         }
         let bytes: Vec<u8> = [0xFEFFu16].into_iter().chain(text.encode_utf16()).flat_map(u16::to_le_bytes).collect();
-        let file = (0..100).map(|i| backups.join(if i == 0 { format!("Rejestr {stamp}.reg") } else { format!("Rejestr {stamp} ({i}).reg") })).find(|f| !f.exists()).ok_or("Nie udało się utworzyć kopii.")?;
+        let file = (0..100).map(|i| backups.join(if i == 0 { format!("Rejestr {stamp}.reg") } else { format!("Rejestr {stamp} ({i}).reg") })).find(|f| !f.exists()).ok_or(tr!("Nie udało się utworzyć kopii."))?;
         let saved = fs::create_dir_all(backups).and_then(|_| fs::write(&file, &bytes)).and_then(|_| fs::read(&file));
-        if saved.ok().as_deref() != Some(&bytes[..]) { return Err("Nie udało się zapisać kopii rejestru, więc niczego nie usunąłem.".into()); }
+        if saved.ok().as_deref() != Some(&bytes[..]) { return Err(tr!("Nie udało się zapisać kopii rejestru, więc niczego nie usunąłem.").into()); }
         let (mut ok, mut bad) = (vec![], vec![]);
         for l in list {
             let (h, sub) = self.hive(&l.key).unwrap();
@@ -205,7 +206,7 @@ impl Registry {
 fn vendor(h: &Hive, sub: &str, depth: u32, dead: &[String], out: &mut Vec<Leftover>) {
     let vs = h.values(sub).unwrap_or_default();
     if vs.iter().filter_map(Val::text).any(|t| is_path(&t) && points_to(&t, dead)) {
-        if only_dead(h, sub, dead) { out.push(Leftover { key: h.full(sub), value: None, what: "Ustawienia gry lub programu", label: sub.rsplit('\\').take(2).collect::<Vec<_>>().into_iter().rev().collect::<Vec<_>>().join("\\"), size: h.tree_size(sub), admin: h.admin }); }
+        if only_dead(h, sub, dead) { out.push(Leftover { key: h.full(sub), value: None, what: tr!("Ustawienia gry lub programu"), label: sub.rsplit('\\').take(2).collect::<Vec<_>>().into_iter().rev().collect::<Vec<_>>().join("\\"), size: h.tree_size(sub), admin: h.admin }); }
         return;
     }
     if depth < 3 { for k in h.keys(sub) { vendor(h, &join(sub, &k), depth + 1, dead, out); } }

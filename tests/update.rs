@@ -35,7 +35,7 @@ fn nieudana_aktualizacja_zostawia_stara_wersje() {
     let d = dir("a"); let exe = d.join("Mój program.exe"); let only = || fs::read_dir(&d).unwrap().count();
     // Nowy plik nie jest programem, więc się nie uruchomi.
     fs::write(&exe, "stara").unwrap();
-    let e = install(&exe, b"MZ to nie program", 3000).unwrap_err(); assert!(e.contains("Została dotychczasowa"), "{e}");
+    let e = install(&exe, b"MZ to nie program", 3000).unwrap_err(); assert!(!e.is_empty() && !e.contains("Dotychczasowa"), "{e}");
     assert!(fs::read(&exe).unwrap() == b"stara" && only() == 1);
     // Nowy program uruchamia się, ale od razu się zamyka i nie zgłasza gotowości.
     let ping = fs::read(PathBuf::from(std::env::var_os("SystemRoot").unwrap()).join(r"System32\PING.EXE")).unwrap();

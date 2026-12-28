@@ -12,7 +12,7 @@ fn desk() -> Vec<Icon> {
     for i in 0..5 { v.push(ic(&format!("Folder {i}"), "Foldery", 526, Some(10), 0)); } v
 }
 fn modes() -> HashMap<String, bool> { CATS.iter().map(|c| (c.0.to_string(), c.1)).collect() }
-fn go(v: &[Icon], m: &Memory) -> Vec<Idea> { propose(v, &modes(), &HashSet::new(), &Fake::screen(), Path::new(r"C:\D"), m, NOW) }
+fn go(v: &[Icon], m: &Memory) -> Vec<Idea> { propose(v, &modes(), &HashSet::new(), &Fake::screen(), &Folders::at(Path::new(r"C:\D"), &Default::default()), m, NOW) }
 
 #[test]
 fn proponuje_rozne_poprawne_uklady() {
@@ -20,7 +20,7 @@ fn proponuje_rozne_poprawne_uklady() {
     for x in &i {
         let u: HashSet<_> = x.cells.iter().map(|c| (c.col, c.row)).collect(); assert!(u.len() == x.cells.len() && !x.why.is_empty() && x.cells.iter().all(|c| c.x + 48 <= 1920 && c.y + 48 <= 1040), "{}", x.id);
         // Nic nie ginie: każda ikona jest na pulpicie albo w folderze.
-        let w: Vec<Icon> = v.iter().cloned().map(|mut i| { if let Some(s) = x.stay.get(&i.path) { i.stay = Some(*s); } i }).collect(); let p = plan(&w, &x.modes, &HashSet::new(), &x.layout, &Fake::screen(), Path::new(r"C:\D"));
+        let w: Vec<Icon> = v.iter().cloned().map(|mut i| { if let Some(s) = x.stay.get(&i.path) { i.stay = Some(*s); } i }).collect(); let p = plan(&w, &x.modes, &HashSet::new(), &x.layout, &Fake::screen(), &Folders::at(Path::new(r"C:\D"), &Default::default()));
         assert!(p.remove.is_empty() && v.iter().all(|i| p.cells.iter().any(|c| c.path == i.path) != p.moves.iter().any(|m| m.0 == i.path)) && p.cells == x.cells);
     }
     let first: Vec<_> = { let mut c: Vec<_> = i[1].cells.iter().filter(|c| c.col == 0).collect(); c.sort_by_key(|c| c.row); c.iter().map(|c| c.name.as_str()).collect() };
@@ -42,7 +42,7 @@ fn uczy_sie_z_wyborow() {
 
 #[test]
 fn rzadkie_skroty_trafiaja_do_folderu() {
-    let mut v = desk(); let p = |v: &[Icon]| { let mut m: Vec<String> = plan(v, &modes(), &HashSet::new(), &Layout::default(), &Fake::screen(), Path::new(r"C:\D")).moves.into_iter().filter(|m| m.1.ends_with(RARE)).map(|m| m.0[5..].to_string()).collect(); m.sort(); m };
+    let mut v = desk(); let p = |v: &[Icon]| { let mut m: Vec<String> = plan(v, &modes(), &HashSet::new(), &Layout::default(), &Fake::screen(), &Folders::at(Path::new(r"C:\D"), &Default::default())).moves.into_iter().filter(|m| m.1.ends_with(RARE)).map(|m| m.0[5..].to_string()).collect(); m.sort(); m };
     let r = p(&v); assert!(r.contains(&"Dawny".to_string()) && !r.contains(&"Nieznany".to_string()) && !r.contains(&"Discord".to_string()) && r.iter().filter(|n| n.starts_with("Gra")).count() == 9, "{r:?}");
     v[3].stay = Some(true); v[4].stay = Some(false); let r = p(&v); assert!(!r.contains(&"Dawny".to_string()) && r.contains(&"Nieznany".to_string()));
 }

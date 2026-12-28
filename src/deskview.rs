@@ -1,4 +1,5 @@
 //! Prawdziwy pulpit Windows: odczyt i ustawianie położenia ikon, tapeta, obrazki ikon.
+use crate::tr;
 use crate::desktop::{Raw, Screen, View};
 use std::{ffi::c_void, mem, path::{Path, PathBuf}};
 use windows::{core::{Interface, HSTRING, PWSTR}, Win32::{Foundation::*, Graphics::Gdi::*, System::{Com::*, Variant::VARIANT}, Foundation::PROPERTYKEY, UI::{Shell::{Common::ITEMIDLIST, *}, WindowsAndMessaging::*}}};
@@ -75,7 +76,7 @@ pub fn screen(icons: &[Raw]) -> Result<Screen, String> {
         let _ = EnumDisplayMonitors(None, None, Some(add), LPARAM(&mut ms as *mut _ as isize));
         let (ox, oy) = (GetSystemMetrics(SM_XVIRTUALSCREEN), GetSystemMetrics(SM_YVIRTUALSCREEN));
         let has = |m: &MONITORINFO| icons.iter().filter(|i| { let (x, y, r) = (i.x + ox, i.y + oy, m.rcMonitor); x >= r.left && x < r.right && y >= r.top && y < r.bottom }).count() * 2 + (m.dwFlags & 1) as usize;
-        let m = ms.iter().max_by_key(|m| has(m)).ok_or("Nie znalazłem ekranu.")?;
+        let m = ms.iter().max_by_key(|m| has(m)).ok_or(tr!("Nie znalazłem ekranu."))?;
         let (sp, icon, flags) = com(|| { let v = view()?; let mut p = POINT::default(); v.GetSpacing(&mut p)?; let (mut mode, mut n) = (FVM_ICON, 0); v.GetViewModeAndIconSize(&mut mode, &mut n)?; Ok((p, n, v.GetCurrentFolderFlags()?)) })?;
         let (f, w) = (m.rcMonitor, m.rcWork);
         Ok(Screen { x: f.left - ox, y: f.top - oy, w: f.right - f.left, h: f.bottom - f.top, wx: w.left - ox, wy: w.top - oy, ww: w.right - w.left, wh: w.bottom - w.top,

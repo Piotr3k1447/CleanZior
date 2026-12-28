@@ -8,6 +8,7 @@ pub mod deskview;
 pub mod engine;
 pub mod finder;
 pub mod install;
+pub mod lang;
 pub mod paths;
 pub mod registry;
 pub mod safemode;

@@ -1,4 +1,5 @@
 //! Duże, rzadko używane pliki i foldery oraz duplikaty. Analiza tylko czyta dyski.
+use crate::tr;
 use crate::{engine::Counters, paths::AppPaths, win};
 use rayon::prelude::*;
 use std::{collections::{HashMap, HashSet}, hash::{DefaultHasher, Hash, Hasher}, os::windows::fs::FileExt, path::Path,
@@ -219,23 +220,23 @@ impl Finder<'_> {
         picked.iter().enumerate().map(|(i, (p, dup))| {
             step(i);
             let c = &cs[i];
-            if c.stop.load(Relaxed) { return Err("zatrzymano".into()); }
+            if c.stop.load(Relaxed) { return Err(tr!("zatrzymano")); }
             let group = found.groups.iter().find(|g| g.copies.iter().any(|e| low(&e.path) == low(p)));
             let single = found.entries.iter().find(|e| low(&e.path) == low(p));
-            let Some(rec) = single.or(group.and_then(|g| g.copies.iter().find(|e| low(&e.path) == low(p)))) else { return Err("nie ma tej pozycji w wynikach analizy".into()) };
-            if !self.paths.may_delete(p) { return Err("miejsce chronione".into()); }
+            let Some(rec) = single.or(group.and_then(|g| g.copies.iter().find(|e| low(&e.path) == low(p)))) else { return Err(tr!("nie ma tej pozycji w wynikach analizy").into()) };
+            if !self.paths.may_delete(p) { return Err(tr!("miejsce chronione").into()); }
             if set.iter().any(|s| *s != low(p) && inside(p, s)) { return Ok(()); } // zniknie razem z zaznaczonym folderem
-            let now = measure_used(p).ok_or("nie ma już tej pozycji albo brak dostępu")?;
+            let now = measure_used(p).ok_or(tr!("nie ma już tej pozycji albo brak dostępu"))?;
             // Pliki całej gry bywają odczytywane w tle, więc dla niej liczy się tylko rozmiar.
-            if now.0 != rec.size || (!rec.unit && now.1 > rec.used) { return Err("zmieniło się od czasu analizy".into()); }
+            if now.0 != rec.size || (!rec.unit && now.1 > rec.used) { return Err(tr!("zmieniło się od czasu analizy").into()); }
             if *dup {
-                let g = group.ok_or("nie ma tej pozycji wśród duplikatów")?;
+                let g = group.ok_or(tr!("nie ma tej pozycji wśród duplikatów"))?;
                 let mut same = false;
                 for k in g.copies.iter().filter(|k| !picked.iter().any(|s| overlap(&k.path, &s.0))) {
                     if equal(p, &k.path, g.dir, c) { same = true; break; }
                 }
-                if c.stop.load(Relaxed) { return Err("zatrzymano".into()); }
-                if !same { return Err("nie potwierdziłem, że zostaje druga taka sama kopia".into()); }
+                if c.stop.load(Relaxed) { return Err(tr!("zatrzymano")); }
+                if !same { return Err(tr!("nie potwierdziłem, że zostaje druga taka sama kopia").into()); }
             }
             win::recycle(p, hwnd)?;
             c.freed.fetch_add(rec.size, Relaxed); c.deleted.fetch_add(rec.files, Relaxed);

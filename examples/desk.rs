@@ -11,7 +11,7 @@ fn main() {
     println!("{} ikon w {} ms", ic.len(), t.elapsed().as_millis());
     for c in CATS { let v: Vec<_> = ic.iter().filter(|i| i.cat == c.0).map(|i| i.name.as_str()).collect(); if !v.is_empty() { println!("== {} ({}){}\n   {}", c.0, v.len(), if pr.modes[c.0] { " -> folder" } else { "" }, v[..v.len().min(60)].join(" | ")); } }
     for i in ic.iter().filter(|i| i.broken || i.dup.is_some()) { println!("!! {} {:?} {:?}", i.name, i.broken, i.dup); }
-    let p = plan(&ic, &pr.modes, &HashSet::new(), &pr.layout, &s, &d.user);
+    let p = plan(&ic, &pr.modes, &HashSet::new(), &pr.layout, &s, &d.folders());
     for c in CATS { let v: Vec<_> = p.cells.iter().filter(|x| x.cat == c.0).map(|x| x.col).collect(); if !v.is_empty() { println!("{} kolumny {}-{}", c.0, v.iter().min().unwrap(), v.iter().max().unwrap()); } }
     println!("po: {} ikon, {} do folderów, nadmiar {}", p.cells.len(), p.moves.len(), p.over);
 }

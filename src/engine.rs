@@ -1,4 +1,5 @@
 //! Analiza (tylko odczyt) i usuwanie, oba wielowątkowe.
+use crate::tr;
 use crate::{catalog, paths::AppPaths, win::{self, Del}};
 use rayon::prelude::*;
 use std::{collections::HashSet, path::PathBuf, sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed}};
@@ -114,11 +115,11 @@ impl Engine {
     /// Err = pozycja pominięta w całości, z podanym powodem.
     pub fn clean(&self, it: &Item, c: &Counters) -> Result<(), String> {
         let run = Self::running(it, &win::processes());
-        if !run.is_empty() { return Err(format!("działa program: {}", run.join(", "))); }
+        if !run.is_empty() { return Err(tr!("działa program: {1}", run.join(", "))); }
         if c.stop.load(Relaxed) { return Ok(()); }
         if let Some(d) = &it.bin {
             let (s, n) = win::bin_size(d);
-            if !win::bin_empty(d) { return Err("nie udało się opróżnić Kosza".into()); }
+            if !win::bin_empty(d) { return Err(tr!("nie udało się opróżnić Kosza").into()); }
             c.freed.fetch_add(s, Relaxed); c.deleted.fetch_add(n, Relaxed);
             return Ok(());
         }
