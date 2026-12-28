@@ -2,6 +2,12 @@
 
 Pierwsze wydanie to 1.0.0. Wersje 0.x opisują wcześniejsze etapy pracy i nie były wydane.
 
+## 1.1.0 (2026-12-28)
+
+- Dwie wersje do pobrania: instalator i portable.
+- Instalator dodaje skrót w menu Start, opcjonalnie skrót na pulpicie i wpis na liście aplikacji Windows.
+- Licencja MIT.
+
 ## 1.0.0 (2026-12-28)
 
 - Nowa nazwa CleanZior, logo i ikona.

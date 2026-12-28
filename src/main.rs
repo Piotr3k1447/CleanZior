@@ -1,5 +1,5 @@
 #![windows_subsystem = "windows"]
-use cleaner_core::{engine::{Counters, Engine, Item}, finder::{inside, Finder, Found, Progress}, paths::AppPaths, registry::{Leftover, Registry}, safemode, win};
+use cleaner_core::{engine::{Counters, Engine, Item}, finder::{inside, Finder, Found, Progress}, install::{Place, QUIET, UNINSTALL}, paths::AppPaths, registry::{Leftover, Registry}, safemode, win, NAME};
 use serde_json::{json, Value};
 use std::{collections::HashSet, path::PathBuf, os::windows::process::CommandExt, process::Command, sync::{atomic::{AtomicBool, AtomicUsize, Ordering::*}, Arc, Mutex}, thread, time::{Duration, Instant}};
 use tao::{dpi::LogicalSize, event::{Event, WindowEvent}, event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy}, platform::windows::{IconExtWindows, WindowExtWindows}, window::{Icon, Theme, WindowBuilder}};
@@ -270,7 +270,27 @@ impl State {
     }
 }
 
+/// Uruchamiane z listy aplikacji Windows.
+fn uninstall(quiet: bool) {
+    let Some(p) = Place::real() else { return };
+    // Tylko zainstalowany program odinstalowuje sam siebie. Wersja portable nic tu nie zmienia.
+    let me = std::env::current_exe().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+    if me != p.exe().to_string_lossy().to_lowercase() { return; }
+    if !quiet && !win::message(&format!("Odinstalować {NAME}? Kopie rejestru zostaną na dysku."), true) { return; }
+    // Inne okna programu: dowolne oraz te, które działają z folderu instalacji.
+    let others = || win::process_list().into_iter().filter(|p| p.0 == NAME.to_lowercase() && p.1 != std::process::id())
+        .map(|p| win::process_path(p.1).is_none_or(|x| x.to_lowercase() == me)).collect::<Vec<_>>();
+    while others().contains(&true) {
+        if quiet { std::process::exit(1); }
+        if !win::message(&format!("{NAME} jest jeszcze otwarty. Zamknij jego okno i wybierz Tak, aby odinstalować."), true) { return; }
+    }
+    p.uninstall(others().is_empty());
+    if !quiet { win::message(&format!("{NAME} został odinstalowany."), false); }
+    p.remove_exe();
+}
+
 fn main() {
+    if std::env::args().any(|a| a == UNINSTALL) { return uninstall(std::env::args().any(|a| a == QUIET)); }
     let Some(paths) = AppPaths::real() else { return };
     let data = paths.local.join("Cleaner").join("WebView2");
     #[allow(unused_mut)]
@@ -284,7 +304,7 @@ fn main() {
         drives = vec![(r.to_string_lossy().into_owned(), "test".into())];
     }
     let el = EventLoopBuilder::<Msg>::with_user_event().build();
-    let mut wb = WindowBuilder::new().with_title(cleaner_core::NAME).with_theme(Some(Theme::Dark))
+    let mut wb = WindowBuilder::new().with_title(NAME).with_theme(Some(Theme::Dark))
         .with_inner_size(LogicalSize::new(1120.0, 760.0)).with_min_inner_size(LogicalSize::new(900.0, 600.0)).with_background_color((14, 17, 22, 255));
     if let Ok(i) = Icon::from_resource(1, None) { wb = wb.with_window_icon(Some(i)); }
     let window = wb.build(&el).expect("okno");

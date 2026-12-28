@@ -5,6 +5,7 @@ pub const NAME: &str = "CleanZior";
 pub mod catalog;
 pub mod engine;
 pub mod finder;
+pub mod install;
 pub mod paths;
 pub mod registry;
 pub mod safemode;

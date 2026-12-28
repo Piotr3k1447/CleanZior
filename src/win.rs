@@ -1,7 +1,7 @@
 //! Cienka warstwa na Windows API.
 use std::{cell::RefCell, collections::HashSet, mem, os::windows::ffi::OsStrExt, path::Path, ptr};
 use windows_sys::Win32::{
-    Foundation::*, Storage::FileSystem::*, System::{Com::*, Diagnostics::ToolHelp::*, Ioctl::*, IO::DeviceIoControl, Registry::*, SystemInformation::GetLocalTime}, UI::{Shell::*, WindowsAndMessaging::*},
+    Foundation::*, Storage::FileSystem::*, System::{Threading::*, Com::*, Diagnostics::ToolHelp::*, Ioctl::*, IO::DeviceIoControl, Registry::*, SystemInformation::GetLocalTime}, UI::{Shell::*, WindowsAndMessaging::*},
 };
 
 pub const DIR: u32 = FILE_ATTRIBUTE_DIRECTORY;
@@ -116,8 +116,20 @@ pub fn delete_dir(p: &[u16]) -> Del {
 }
 
 /// Nazwy działających programów, małymi literami i bez ".exe".
-pub fn processes() -> HashSet<String> {
-    let mut set = HashSet::new();
+pub fn processes() -> HashSet<String> { process_list().into_iter().map(|p| p.0).collect() }
+/// Pełna ścieżka działającego programu.
+pub fn process_path(id: u32) -> Option<String> {
+    unsafe {
+        let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, id);
+        if h.is_null() { return None; }
+        let (mut b, mut n) = ([0u16; 1024], 1024u32);
+        let ok = QueryFullProcessImageNameW(h, PROCESS_NAME_WIN32, b.as_mut_ptr(), &mut n);
+        CloseHandle(h);
+        (ok != 0).then(|| String::from_utf16_lossy(&b[..n as usize]))
+    }
+}
+pub fn process_list() -> Vec<(String, u32)> {
+    let mut set = vec![];
     unsafe {
         let h = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
         if h == INVALID_HANDLE_VALUE { return set; }
@@ -127,7 +139,7 @@ pub fn processes() -> HashSet<String> {
         while ok != 0 {
             let n = e.szExeFile.iter().position(|c| *c == 0).unwrap_or(e.szExeFile.len());
             let s = String::from_utf16_lossy(&e.szExeFile[..n]).to_lowercase();
-            set.insert(s.strip_suffix(".exe").unwrap_or(&s).to_owned());
+            set.push((s.strip_suffix(".exe").unwrap_or(&s).to_owned(), e.th32ProcessID));
             ok = Process32NextW(h, &mut e);
         }
         CloseHandle(h);
@@ -227,6 +239,16 @@ pub fn recycle(p: &str, hwnd: isize) -> Result<(), String> {
     if stat(&long(Path::new(p))).is_none() { return Ok(()); }
     Err(if code == -1 { "anulowano".into() } else { format!("Windows odmówił usunięcia (kod {code})") })
 }
+
+/// Wpisy bieżącego użytkownika (HKEY_CURRENT_USER).
+pub fn user_set(key: &str, name: &str, val: &str) -> bool {
+    let v = wide(val);
+    unsafe { RegSetKeyValueW(HKEY_CURRENT_USER, wide(key).as_ptr(), wide(name).as_ptr(), REG_SZ, v.as_ptr() as _, (v.len() * 2) as u32) == 0 }
+}
+pub fn user_set_num(key: &str, name: &str, val: u32) -> bool {
+    unsafe { RegSetKeyValueW(HKEY_CURRENT_USER, wide(key).as_ptr(), wide(name).as_ptr(), REG_DWORD, &val as *const u32 as _, 4) == 0 }
+}
+pub fn user_del_key(key: &str) { unsafe { RegDeleteKeyW(HKEY_CURRENT_USER, wide(key).as_ptr()); } }
 
 /// Wartości tekstowe w HKEY_LOCAL_MACHINE.
 pub fn reg_set(key: &str, name: &str, val: &str) -> bool {

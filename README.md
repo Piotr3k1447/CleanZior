@@ -8,10 +8,17 @@ Szybki program do odzyskiwania miejsca na dysku w Windows. Najpierw analizuje, c
 
 ## Pobieranie
 
-Pobierz `CleanZior.exe` z zakładki [Releases](../../releases/latest) i uruchom. Instalacja nie jest potrzebna.
+Obie wersje są w zakładce [Releases](../../releases/latest):
+
+| Plik | Dla kogo |
+| --- | --- |
+| [CleanZior-instalator.exe](../../releases/latest/download/CleanZior-instalator.exe) | Dodaje program do menu Start i opcjonalnie na pulpit. Odinstalujesz go w ustawieniach Windows. |
+| [CleanZior-portable.exe](../../releases/latest/download/CleanZior-portable.exe) | Jeden plik, który działa od razu, bez instalacji. |
+
+Instalator nie wymaga uprawnień administratora. Kopie rejestru zostają na dysku także po odinstalowaniu.
 
 - Windows 10 lub 11, 64-bitowy, z Microsoft Edge WebView2 (Windows 11 ma go od razu).
-- Plik nie jest podpisany cyfrowo, więc Windows może pokazać ostrzeżenie SmartScreen.
+- Pliki nie są podpisane cyfrowo, więc Windows może pokazać ostrzeżenie SmartScreen.
 - Pliki systemowe Windows wymagają uruchomienia jako administrator. Przycisk do tego jest w programie.
 
 ## Co robi
@@ -51,10 +58,10 @@ Potrzebny jest [Rust](https://rustup.rs) i narzędzia Visual Studio C++.
 
 ```
 cargo test
-cargo build --release
+powershell -ExecutionPolicy Bypass -File build.ps1
 ```
 
-Gotowy plik to `target\release\CleanZior.exe`. Testy usuwają tylko sztuczne pliki i wpisy rejestru, które same tworzą.
+Obie wersje powstają w folderze `dist`. Testy usuwają tylko sztuczne pliki i wpisy rejestru, które same tworzą.
 
 Analiza w konsoli, bez usuwania:
 
@@ -71,10 +78,15 @@ cargo run --release --example find D:\
 | `src/finder.rs` | Duże pliki i duplikaty |
 | `src/registry.rs` | Wpisy w rejestrze |
 | `src/safemode.rs` | Tryb awaryjny |
-| `ui/index.html` | Wygląd |
+| `src/install.rs`, `src/setup.rs` | Instalacja, odinstalowanie i okno instalatora |
+| `ui/` | Wygląd |
 
 Lista zmian: [CHANGELOG.md](CHANGELOG.md)
 
 ## NubWare
 
 CleanZior to pierwszy program z serii NubWare, czyli przydatnych programów by Nubzior. Wszystkie programy z serii mają na GitHubie temat [`nubware`](https://github.com/topics/nubware).
+
+## Licencja
+
+[MIT](LICENSE). Możesz używać, przerabiać i rozpowszechniać program, jeśli zachowasz informację o autorze.
