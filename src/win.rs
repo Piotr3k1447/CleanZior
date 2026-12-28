@@ -249,6 +249,27 @@ pub fn user_set_num(key: &str, name: &str, val: u32) -> bool {
     unsafe { RegSetKeyValueW(HKEY_CURRENT_USER, wide(key).as_ptr(), wide(name).as_ptr(), REG_DWORD, &val as *const u32 as _, 4) == 0 }
 }
 pub fn user_has(key: &str) -> bool { unsafe { let mut h = ptr::null_mut(); let ok = RegOpenKeyExW(HKEY_CURRENT_USER, wide(key).as_ptr(), 0, KEY_READ, &mut h) == 0; if ok { RegCloseKey(h); } ok } }
+pub fn now_unix() -> i64 { std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64) }
+pub fn user_get(key: &str, name: &str) -> Option<String> {
+    let mut b = [0u16; 1024]; let mut n = 2048u32;
+    unsafe { if RegGetValueW(HKEY_CURRENT_USER, wide(key).as_ptr(), wide(name).as_ptr(), RRF_RT_REG_SZ, ptr::null_mut(), b.as_mut_ptr() as _, &mut n) != 0 { return None; } }
+    Some(String::from_utf16_lossy(&b[..b.iter().position(|c| *c == 0).unwrap_or(0)]))
+}
+/// Wszystkie wartości klucza użytkownika: nazwa i surowe dane.
+pub fn user_values(key: &str) -> Vec<(String, Vec<u8>)> {
+    let mut o = vec![];
+    unsafe {
+        let mut h = ptr::null_mut();
+        if RegOpenKeyExW(HKEY_CURRENT_USER, wide(key).as_ptr(), 0, KEY_READ, &mut h) != 0 { return o; }
+        let (mut n, mut d) = (vec![0u16; 16_384], vec![0u8; 4096]);
+        for i in 0.. {
+            let (mut l, mut m) = (n.len() as u32, d.len() as u32);
+            match RegEnumValueW(h, i, n.as_mut_ptr(), &mut l, ptr::null(), ptr::null_mut(), d.as_mut_ptr(), &mut m) { 0 => o.push((String::from_utf16_lossy(&n[..l as usize]), d[..m as usize].to_vec())), 234 => {} _ => break }
+        }
+        RegCloseKey(h);
+    }
+    o
+}
 pub fn user_del_key(key: &str) { unsafe { RegDeleteKeyW(HKEY_CURRENT_USER, wide(key).as_ptr()); } }
 
 /// Wartości tekstowe w HKEY_LOCAL_MACHINE.

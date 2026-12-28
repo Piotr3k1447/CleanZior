@@ -57,11 +57,11 @@ fn porzadkuje_i_cofa_dokladnie() {
     let p = t.plan(&[&zep]);
     assert!(t.tree() == tree && !t.d.store.exists(), "podgląd niczego nie zmienia");
     let r = t.d.apply(&t.v, &p, "k1").unwrap();
-    assert!(r.failed.is_empty() && r.moved == 6 && r.removed == 1 && r.placed == p.cells.len(), "{r:?}");
+    assert!(r.failed.is_empty() && r.moved == 7 && r.removed == 1 && r.placed == p.cells.len(), "{r:?}");
     let u = &t.d.user;
     assert!(!u.join("Zepsuty.lnk").exists() && t.d.store.join(r"k1\Usunięte z pulpitu\Zepsuty.lnk").exists());
     assert_eq!(fs::read_to_string(u.join(r"Dokumenty\a.pdf")).unwrap(), "inny", "nie nadpisuje"); assert_eq!(fs::read_to_string(u.join(r"Dokumenty\a (2).pdf")).unwrap(), "a");
-    assert!(u.join(r"Archiwa\x.zip").exists() && u.join(r"Instalatory\Discord Setup.exe").exists() && u.join(r"Projekt\kod.txt").exists() && u.join("Gothic.url").exists());
+    assert!(u.join(r"Archiwa\x.zip").exists() && u.join(r"Instalatory\Discord Setup.exe").exists() && u.join(r"Foldery do uporządkowania\Projekt\kod.txt").exists() && !u.join("Projekt").exists() && u.join("Gothic.url").exists());
     let now = t.pos(); assert!(p.cells.iter().all(|c| now[&c.path] == (c.x, c.y)) && now.len() == p.cells.len(), "pulpit jest taki jak podgląd");
     assert!(!t.v.auto.load(SeqCst));
     let r = t.d.undo(&t.v, "k1").unwrap(); assert!(r.failed.is_empty(), "{r:?}");
@@ -102,7 +102,7 @@ fn przywraca_pojedyncza_rzecz_i_pamieta_poprawki() {
 
 #[test]
 fn uklad_nie_naklada_ikon() {
-    let mk = |n: usize, cat: &str| -> Vec<Icon> { (0..n).map(|i| Icon { path: format!(r"C:\D\{cat}{i}"), name: format!("{i}"), x: 31, y: 2, cat: cat.into(), own: true, public: false, link: None, broken: false, dup: None }).collect() };
+    let mk = |n: usize, cat: &str| -> Vec<Icon> { (0..n).map(|i| Icon { path: format!(r"C:\D\{cat}{i}"), name: format!("{i}"), x: 31, y: 2, cat: cat.into(), own: true, public: false, link: None, broken: false, dup: None, dir: false, hold: None, stay: None, last: None, uses: 0, rare: false }).collect() };
     let s = Fake::screen(); let desk = PathBuf::from(r"C:\D"); let modes = HashMap::new();
     for (a, b, c, over) in [(26, 7, 61, 0), (90, 90, 10, 0), (150, 50, 1, 11), (3, 1, 0, 0)] {
         let v = [mk(a, "Gry"), mk(b, "AI"), mk(c, "Foldery")].concat(); let p = plan(&v, &modes, &HashSet::new(), &Layout::default(), &s, &desk);
@@ -113,7 +113,7 @@ fn uklad_nie_naklada_ikon() {
 }
 
 fn many(spec: &[(usize, &str, i32)]) -> Vec<Icon> {
-    spec.iter().flat_map(|(n, cat, x)| (0..*n).map(move |i| Icon { path: format!(r"C:\D\{cat}{i}"), name: format!("{i:02}"), x: *x, y: 2, cat: cat.to_string(), own: true, public: false, link: None, broken: false, dup: None })).collect()
+    spec.iter().flat_map(|(n, cat, x)| (0..*n).map(move |i| Icon { path: format!(r"C:\D\{cat}{i}"), name: format!("{i:02}"), x: *x, y: 2, cat: cat.to_string(), own: true, public: false, link: None, broken: false, dup: None, dir: false, hold: None, stay: None, last: None, uses: 0, rare: false })).collect()
 }
 fn lay(v: &[Icon], l: &Layout) -> Plan {
     let s = Fake::screen(); let p = plan(v, &HashMap::new(), &HashSet::new(), l, &s, std::path::Path::new(r"C:\D"));
@@ -154,8 +154,33 @@ fn losuje_rozne_uklady() {
 #[test]
 fn serie_i_launchery_obok_siebie() {
     let names = ["Day of Defeat Source", "Gothic III", "Steam", "Worms Blast", "Gothic2.exe — skrót ", "Day of Defeat", "Battle.net", "Gothic 1 Remake", "Gothic", "Gothic 1 Classic", "Gothic 10"];
-    let v: Vec<Icon> = names.iter().map(|n| Icon { path: format!(r"C:\D\{n}.lnk"), name: n.to_string(), x: 1726, y: 2, cat: if ["Steam", "Battle.net"].contains(n) { "Launchery gier" } else { "Gry" }.into(), own: true, public: false, link: None, broken: false, dup: None }).collect();
+    let v: Vec<Icon> = names.iter().map(|n| Icon { path: format!(r"C:\D\{n}.lnk"), name: n.to_string(), x: 1726, y: 2, cat: if ["Steam", "Battle.net"].contains(n) { "Launchery gier" } else { "Gry" }.into(), own: true, public: false, link: None, broken: false, dup: None, dir: false, hold: None, stay: None, last: None, uses: 0, rare: false }).collect();
     let p = lay(&v, &Layout::default()); let g: Vec<&str> = p.cells.iter().map(|c| c.name.as_str()).collect();
     assert_eq!(g, ["Day of Defeat", "Day of Defeat Source", "Gothic", "Gothic 1 Classic", "Gothic 1 Remake", "Gothic2.exe — skrót ", "Gothic III", "Gothic 10", "Worms Blast", "Steam", "Battle.net"]);
     assert!(cells(&p, "Gry").iter().all(|c| c.0 == 18) && cells(&p, "Launchery gier") == [(17, 0), (17, 1)], "launchery stoją przy grach");
+}
+
+#[test]
+fn foldery_trafiaja_do_jednego_a_uzywane_zostaja() {
+    let t = setup();
+    for f in [r"Zwykły\a.txt", r"Wersja-1.0.9\a.txt", r"Foldery do uporządkowania\Wersja-1.0.9\stary.txt", r"Gra\gra.exe", r"Gra 2\x.txt", r"Bot\bin\bot.exe", r"Repo\.git\HEAD", r"Dokumenty\d.txt"] { t.put(f, f); }
+    let u = |n: &str| t.d.user.join(n).to_string_lossy().into_owned();
+    let run = [u(r"Bot\bin\BOT.exe")]; let links = [("Moja gra".to_string(), Link { target: u(r"gra\gra.exe"), ..Default::default() })];
+    assert_eq!(hold(&u("Bot"), &run, &links).unwrap(), "Działa z niego BOT.exe"); assert_eq!(hold(&u("Gra"), &run, &links).unwrap(), "Prowadzi do niego skrót „Moja gra”");
+    assert!(hold(&u("Gra 2"), &run, &links).is_none() && hold(&u("Zwykły"), &run, &links).is_none() && hold(&u("Repo"), &run, &links).unwrap().contains("projekt"));
+    let arg = [("Skrypt".to_string(), Link { target: "x.exe".into(), args: format!("-dir \"{}\"", u("Gra 2")), ..Default::default() })]; assert!(hold(&u("Gra 2"), &[], &arg).is_some() && hold(&u("Gra"), &[], &arg).is_none());
+    let go = |t: &T| { let mut v = t.icons(); for i in v.iter_mut().filter(|i| i.dir) { i.hold = hold(&i.path, &run, &links); } plan(&v, &t.d.prefs().modes, &HashSet::new(), &Layout::default(), &Fake::screen(), &t.d.user) };
+    let names = |p: &Plan| { let mut v: Vec<String> = p.moves.iter().map(|m| m.0.rsplit('\\').next().unwrap().to_string()).collect(); v.sort(); v };
+    let p = go(&t); assert_eq!(names(&p), ["Gra 2", "Wersja-1.0.9", "Zwykły"]);
+    let (tree, pos) = (t.tree(), t.pos()); let r = t.d.apply(&t.v, &p, "k").unwrap(); assert!(r.failed.is_empty() && r.moved == 3 && r.placed == p.cells.len());
+    let d = t.d.user.join("Foldery do uporządkowania"); assert!(d.join(r"Wersja-1.0.9\stary.txt").exists() && d.join(r"Wersja-1.0.9 (2)\a.txt").exists() && d.join(r"Zwykły\a.txt").exists());
+    assert!(t.d.undo(&t.v, "k").unwrap().failed.is_empty() && t.tree() == tree && t.pos() == pos, "foldery wracają na swoje miejsca");
+    // Własny wybór jest ważniejszy i zostaje zapamiętany.
+    let mut pr = t.d.prefs(); pr.stay.insert(u("Zwykły").to_lowercase(), true); pr.stay.insert(u("Repo").to_lowercase(), false); t.d.save_prefs(&pr); assert_eq!(names(&go(&t)), ["Gra 2", "Repo", "Wersja-1.0.9"]);
+    // Zapis z 1.2.0 miał „Foldery” wyłączone bez pytania, a nowy zapis to wybór użytkownika.
+    fs::write(t.d.store.join("kategorie.json"), r#"{"modes":{"Foldery":false,"Archiwa":false}}"#).unwrap(); let mut pr = t.d.prefs(); assert!(pr.modes["Foldery"] && !pr.modes["Archiwa"]);
+    pr.modes.insert("Foldery".into(), false); t.d.save_prefs(&pr); assert!(!t.d.prefs().modes["Foldery"] && go(&t).moves.is_empty());
+    // Folder z otwartym plikiem zostaje, a reszta jest przeniesiona.
+    pr.modes.insert("Foldery".into(), true); t.d.save_prefs(&pr); use std::os::windows::fs::OpenOptionsExt; let open = fs::OpenOptions::new().read(true).share_mode(1).open(t.d.user.join(r"Zwykły\a.txt")).unwrap();
+    let r = t.d.apply(&t.v, &go(&t), "k2").unwrap(); drop(open); assert!(r.failed.len() == 1 && r.failed[0].0 == "Zwykły" && r.moved == 2 && t.d.user.join(r"Zwykły\a.txt").exists(), "{r:?}");
 }

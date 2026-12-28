@@ -45,6 +45,9 @@ Zakładka „Pulpit” układa ikony kategoriami: gry obok gier, a programy obok
 
 - Najpierw pokazuje podgląd z Twoimi ikonami i tapetą. Pulpit zmienia się dopiero po potwierdzeniu.
 - Na podglądzie przeciągniesz całe kategorie albo pojedyncze ikony, np. gry na prawo. Możesz też wylosować układ. Zastosowany układ program zapamięta.
+- Foldery zbiera w „Foldery do uporządkowania”. Te, z których korzysta działający program lub skrót, i projekty programistyczne zostają na miejscu, chyba że sam je zaznaczysz.
+- Skróty nieużywane od ponad 60 dni proponuje przenieść do folderu „Rzadko używane” i podaje datę. Datę bierze z historii uruchomień Windows, a dla gier ze Steama z plików Steama. Gdy daty nie zna, pisze o tym i niczego nie zaznacza.
+- `ai_brain` proponuje kilka układów, np. „Najczęściej używane pod ręką” albo „Minimalny”, i uczy się z tych, które zatwierdzisz. To zestaw reguł z pamięcią wyborów, a nie model językowy. Działa na Twoim komputerze i niczego nie wysyła.
 - Kliknij ikonę na podglądzie, żeby zmienić jej kategorię. Program zapamięta poprawkę.
 - Przed zmianami zapisuje kopię. Rzeczy usunięte z pulpitu trafiają do `%LOCALAPPDATA%\Cleaner\Pulpit`, skąd można je przywrócić pojedynczo lub razem z całym układem.
 
@@ -95,6 +98,7 @@ cargo run --release --example find D:\
 | `src/desktop.rs`, `src/deskview.rs` | Porządkowanie pulpitu |
 | `src/registry.rs` | Wpisy w rejestrze |
 | `src/safemode.rs` | Tryb awaryjny |
+| `src/ai_brain.rs`, `src/usage.rs` | Propozycje układu i daty ostatniego użycia |
 | `src/update.rs` | Aktualizacje z GitHuba |
 | `src/install.rs`, `src/setup.rs` | Instalacja, odinstalowanie i okno instalatora |
 | `ui/` | Wygląd |

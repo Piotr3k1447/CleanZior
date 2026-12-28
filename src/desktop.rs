@@ -19,8 +19,10 @@ pub trait View {
 
 /// Kategorie w kolejności na pulpicie: (nazwa, czy domyślnie zebrać w folderze).
 pub const CATS: &[(&str, bool)] = &[("System", false), ("Gry", false), ("Launchery gier", false), ("Komunikatory", false), ("Internet", false), ("AI", false), ("Programowanie", false),
-    ("Grafika i wideo", false), ("Muzyka", false), ("Biuro", false), ("Narzędzia", false), ("Inne programy", false), ("Foldery", false),
+    ("Grafika i wideo", false), ("Muzyka", false), ("Biuro", false), ("Narzędzia", false), ("Inne programy", false), ("Foldery", true),
     ("Dokumenty", true), ("Zdjęcia i filmy", true), ("Archiwa", true), ("Instalatory", true), ("Inne pliki", true)];
+/// Nazwa folderu, w którym zbieramy kategorię.
+pub fn folder_name(cat: &str) -> &str { if cat == "Foldery" { "Foldery do uporządkowania" } else { cat } }
 pub const REMOVE: &str = "usuń";
 fn known(c: &str) -> bool { CATS.iter().any(|k| k.0 == c) }
 
@@ -93,7 +95,28 @@ fn program(name: &str, exe: &str, path: &str, about: &str) -> &'static str {
 
 #[derive(Clone, Debug)]
 pub struct Icon { pub path: String, pub name: String, pub x: i32, pub y: i32, pub cat: String, /** leży w folderze pulpitu użytkownika, więc można go przenieść */ pub own: bool, /** na pulpicie wspólnym */ pub public: bool,
-    pub link: Option<Link>, pub broken: bool, pub dup: Option<String> }
+    pub link: Option<Link>, pub broken: bool, pub dup: Option<String>,
+    /** własny folder użytkownika, nie folder kategorii */ pub dir: bool, /** dlaczego folder lepiej zostawić na miejscu */ pub hold: Option<String>, /** decyzja użytkownika: true zostawia folder na pulpicie */ pub stay: Option<bool>,
+    /** ostatnie użycie skrótu albo zmiana w folderze, czas uniksowy */ pub last: Option<i64>, pub uses: u32, /** dawno nieużywane, z pewną datą */ pub rare: bool }
+/// Folder na skróty, z których dawno nikt nie korzystał.
+pub const RARE: &str = "Rzadko używane";
+impl Icon {
+    /// Zostaje na pulpicie, choć jej kategoria idzie do folderu.
+    pub fn stays(&self) -> bool { self.stay.unwrap_or(self.dir && self.hold.is_some()) }
+    /// Skrót, który trafi do folderu „Rzadko używane”.
+    pub fn tucked(&self) -> bool { self.own && !self.dir && self.link.is_some() && !self.stay.map_or(!self.rare, |s| s) }
+    pub fn leaves(&self, modes: &HashMap<String, bool>) -> bool { self.tucked() || self.own && modes.get(&self.cat).copied().unwrap_or(false) && !self.stays() }
+}
+
+/// Przeniesienie folderu zmienia jego ścieżkę. Zwraca powód, gdy coś z niej korzysta: działający program, skrót albo projekt.
+pub fn hold(dir: &str, running: &[String], links: &[(String, Link)]) -> Option<String> {
+    let d = format!("{}\\", low(dir.trim_end_matches('\\')));
+    let quoted = format!("{}\"", d.trim_end_matches('\\'));
+    if let Some(p) = running.iter().find(|p| low(p).starts_with(&d)) { return Some(format!("Działa z niego {}", file_name(p))); }
+    if let Some((n, _)) = links.iter().find(|(_, l)| { let (t, a) = (low(&l.target), low(&l.args)); t.starts_with(&d) || t == d.trim_end_matches('\\') || a.contains(&d) || a.contains(&quoted) }) { return Some(format!("Prowadzi do niego skrót „{n}”")); }
+    let project = fs::read_dir(dir).ok()?.flatten().any(|e| { let n = low(&e.file_name().to_string_lossy()); matches!(n.as_str(), ".git" | ".claude" | ".venv" | "venv" | "node_modules" | "cargo.toml" | "package.json" | "pyproject.toml") || n.ends_with(".sln") });
+    project.then(|| "Wygląda na projekt programistyczny".into())
+}
 
 pub struct Dirs { pub user: PathBuf, pub public: PathBuf, /** `%LOCALAPPDATA%\Cleaner\Pulpit` */ pub store: PathBuf }
 fn low(p: &str) -> String { p.to_lowercase() }
@@ -105,25 +128,28 @@ fn broken(l: &Link) -> bool {
     b.len() > 3 && b[1] == b':' && b[2] == b'\\' && Path::new(&l.target[..3]).is_dir() && matches!(fs::symlink_metadata(&l.target), Err(e) if e.kind() == std::io::ErrorKind::NotFound)
 }
 
-pub struct Prefs { pub cats: HashMap<String, String>, pub modes: HashMap<String, bool>, pub layout: Layout }
+pub struct Prefs { pub cats: HashMap<String, String>, pub modes: HashMap<String, bool>, pub layout: Layout, /** foldery: czy zostają na pulpicie */ pub stay: HashMap<String, bool> }
 impl Dirs {
     pub fn prefs(&self) -> Prefs {
         let v: Value = fs::read(self.store.join("kategorie.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
         Prefs { cats: v["cats"].as_object().into_iter().flatten().filter_map(|(k, v)| Some((k.clone(), v.as_str().filter(|c| known(c))?.to_owned()))).collect(),
-            modes: CATS.iter().map(|c| (c.0.to_owned(), v["modes"][c.0].as_bool().unwrap_or(c.1))).collect(), layout: Layout::read(&v["layout"]) }
+            modes: CATS.iter().map(|c| (c.0.to_owned(), v["modes"][c.0].as_bool().filter(|_| c.0 != "Foldery" || v["v"].as_u64() >= Some(2)).unwrap_or(c.1))).collect(), // 1.2.0 zapisywała „Foldery” bez pytania
+            layout: Layout::read(&v["layout"]), stay: v["stay"].as_object().into_iter().flatten().filter_map(|(k, x)| Some((k.clone(), x.as_bool()?))).collect() }
     }
     pub fn save_prefs(&self, p: &Prefs) {
         let _ = fs::create_dir_all(&self.store);
-        let _ = fs::write(self.store.join("kategorie.json"), json!({"cats": p.cats, "modes": p.modes, "layout": p.layout.json()}).to_string());
+        let _ = fs::write(self.store.join("kategorie.json"), json!({"v": 2, "cats": p.cats, "modes": p.modes, "layout": p.layout.json(), "stay": p.stay}).to_string());
     }
 
     pub fn icons(&self, raw: Vec<Raw>, link: impl Fn(&str) -> Option<Link>, games: &HashSet<String>, prefs: &Prefs) -> Vec<Icon> {
+        let made: HashSet<String> = CATS.iter().map(|c| c.0).chain([RARE]).flat_map(|c| { let n = low(&self.user.join(folder_name(c)).to_string_lossy()); [format!("{n} (folder)"), n] }).collect();
         let mut seen: HashMap<(String, String), String> = HashMap::new();
         let mut v: Vec<Icon> = raw.into_iter().map(|r| {
             let (own, public) = (parent_is(&r.path, &self.user), parent_is(&r.path, &self.public));
             let link = if matches!(ext(&r.path).as_str(), "lnk" | "url") { link(&r.path) } else { None };
-            let auto = if own || public { classify(&r.path, &r.name, Path::new(&r.path).is_dir(), link.as_ref(), games) } else { "System" };
-            Icon { cat: prefs.cats.get(&low(&r.path)).cloned().unwrap_or_else(|| auto.into()), broken: link.as_ref().is_some_and(broken), dup: None, own, public, link, path: r.path, name: r.name, x: r.x, y: r.y }
+            let is_dir = Path::new(&r.path).is_dir();
+            let auto = if own || public { classify(&r.path, &r.name, is_dir, link.as_ref(), games) } else { "System" };
+            Icon { cat: prefs.cats.get(&low(&r.path)).cloned().unwrap_or_else(|| auto.into()), broken: link.as_ref().is_some_and(broken), dup: None, dir: own && is_dir && !made.contains(&low(&r.path)), hold: None, last: None, uses: 0, rare: false, stay: prefs.stay.get(&low(&r.path)).copied(), own, public, link, path: r.path, name: r.name, x: r.x, y: r.y }
         }).collect();
         // Z dwóch takich samych skrótów zostaje ten na pulpicie wspólnym, bo jego usunięcie wymaga administratora.
         let mut order: Vec<usize> = (0..v.len()).collect();
@@ -175,15 +201,14 @@ fn offset(v: impl Iterator<Item = i32>, fallback: i32) -> i32 {
 pub fn plan(icons: &[Icon], modes: &HashMap<String, bool>, remove: &HashSet<String>, lay: &Layout, s: &Screen, desk: &Path) -> Plan {
     let mut p = Plan::default();
     let mut groups: Vec<Vec<Cell>> = vec![vec![]; CATS.len()];
-    let fold = |c: &str| modes.get(c).copied().unwrap_or(false);
-    let dirs: HashMap<&str, PathBuf> = CATS.iter().map(|c| { let d = desk.join(c.0); (c.0, if d.exists() && !d.is_dir() { desk.join(format!("{} (folder)", c.0)) } else { d }) }).collect();
+    let dirs: HashMap<&str, PathBuf> = CATS.iter().map(|c| c.0).chain([RARE]).map(|c| { let d = desk.join(folder_name(c)); (c, if d.exists() && !d.is_dir() { desk.join(format!("{} (folder)", folder_name(c))) } else { d }) }).collect();
     let targets: HashSet<String> = dirs.values().map(|d| low(&d.to_string_lossy())).collect();
     let mut count: HashMap<&str, usize> = HashMap::new();
     for i in icons {
         if remove.contains(&i.path) && (i.own || i.public) { p.remove.push(i.path.clone()); continue; }
         let n = CATS.iter().position(|c| c.0 == i.cat).unwrap_or(11); let c = CATS[n].0;
         let target = targets.contains(&low(&i.path));
-        if i.own && fold(c) && !target { p.moves.push((i.path.clone(), dirs[c].clone())); *count.entry(c).or_default() += 1; continue; }
+        if !target && i.leaves(modes) { let c = if i.tucked() { RARE } else { c }; p.moves.push((i.path.clone(), dirs[c].clone())); *count.entry(c).or_default() += 1; continue; }
         groups[n].push(Cell { path: i.path.clone(), name: i.name.clone(), cat: c.into(), x: 0, y: 0, col: 0, row: 0, folder: false, count: 0 });
     }
     let folders = CATS.iter().position(|c| c.0 == "Foldery").unwrap();
@@ -327,8 +352,8 @@ pub fn random(cells: &[Cell], s: &Screen, scatter: bool, seed: u64) -> Layout {
 }
 
 /// Wolna nazwa w folderze: „plik.txt”, „plik (2).txt”…
-fn free(dir: &Path, name: &str, taken: &mut HashSet<String>) -> PathBuf {
-    let n = Path::new(name); let is_dir_like = n.extension().is_none();
+fn free(dir: &Path, name: &str, is_dir: bool, taken: &mut HashSet<String>) -> PathBuf {
+    let n = Path::new(name); let is_dir_like = n.extension().is_none() || is_dir;
     let (stem, e) = if is_dir_like { (name.to_owned(), String::new()) } else { (n.file_stem().unwrap().to_string_lossy().into_owned(), format!(".{}", n.extension().unwrap().to_string_lossy())) };
     (1..).map(|i| dir.join(if i == 1 { name.to_owned() } else { format!("{stem} ({i}){e}") }))
         .find(|p| fs::symlink_metadata(p).is_err() && taken.insert(low(&p.to_string_lossy()))).unwrap()
@@ -409,10 +434,10 @@ impl Dirs {
         let bin = self.store.join(id).join("Usunięte z pulpitu");
         let mut taken = HashSet::new();
         let ours = |f: &str| parent_is(f, &self.user) || parent_is(f, &self.public);
-        for f in p.remove.iter().filter(|f| ours(f)) { b.removed.push((f.clone(), free(&bin, &file_name(f), &mut taken).to_string_lossy().into_owned())); }
+        for f in p.remove.iter().filter(|f| ours(f)) { b.removed.push((f.clone(), free(&bin, &file_name(f), Path::new(f).is_dir(), &mut taken).to_string_lossy().into_owned())); }
         for (f, d) in p.moves.iter().filter(|m| parent_is(&m.0, &self.user)) {
             if !d.exists() && !b.made.contains(&d.to_string_lossy().into_owned()) { b.made.push(d.to_string_lossy().into_owned()); }
-            b.moves.push((f.clone(), free(d, &file_name(f), &mut taken).to_string_lossy().into_owned()));
+            b.moves.push((f.clone(), free(d, &file_name(f), Path::new(f).is_dir(), &mut taken).to_string_lossy().into_owned()));
         }
         // Plan przeniesień jest zapisany przed pierwszą zmianą, więc nawet przerwane porządki da się cofnąć.
         self.save(&b)?;

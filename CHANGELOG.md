@@ -2,6 +2,14 @@
 
 Pierwsze wydanie to 1.0.0. Wersje 0.x opisują wcześniejsze etapy pracy i nie były wydane.
 
+## 1.3.0 (2026-12-28)
+
+- Foldery z pulpitu trafiają do jednego folderu „Foldery do uporządkowania”.
+- Foldery, z których korzysta działający program lub skrót, oraz projekty programistyczne domyślnie zostają na miejscu. Okno podaje powód i pozwala to zmienić.
+- Rzadko używane skróty (ponad 60 dni) trafiają do folderu „Rzadko używane”. Widać datę ostatniego użycia z historii Windows albo Steama. Gdy daty nie ma, program niczego nie zaznacza.
+- ai_brain proponuje kilka układów pulpitu, pokazuje je w podglądzie i uczy się z zatwierdzonych. Działa na komputerze użytkownika i niczego nie wysyła.
+- „Układ domyślny” przywraca ustawienia programu.
+
 ## 1.2.0 (2026-12-28)
 
 - Autoaktualizacje: program sprawdza przy starcie, czy na GitHubie jest nowsza wersja, i pyta o zgodę.

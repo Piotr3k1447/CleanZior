@@ -11,5 +11,7 @@ pub mod install;
 pub mod paths;
 pub mod registry;
 pub mod safemode;
+pub mod ai_brain;
 pub mod update;
+pub mod usage;
 pub mod win;

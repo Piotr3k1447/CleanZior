@@ -133,7 +133,8 @@ fn prop(path: &str, set: u128, pid: u32) -> Option<String> {
     unsafe { let i: IShellItem2 = SHCreateItemFromParsingName(&HSTRING::from(path), None).ok()?; Some(take(i.GetString(&PROPERTYKEY { fmtid: windows::core::GUID::from_u128(set), pid }).ok()?)) }
 }
 /// Cel skrótu .lnk lub .url. Nie uruchamia go i niczego nie szuka.
-pub fn link(path: &str) -> Option<crate::desktop::Link> {
+pub fn link(path: &str) -> Option<crate::desktop::Link> { read_link(path, true) }
+fn read_link(path: &str, about: bool) -> Option<crate::desktop::Link> {
     use crate::desktop::Link;
     if path.to_lowercase().ends_with(".url") {
         let t = std::fs::read(path).ok()?;
@@ -147,9 +148,18 @@ pub fn link(path: &str) -> Option<crate::desktop::Link> {
         let (mut t, mut a) = ([0u16; 1024], [0u16; 2048]);
         let _ = l.GetPath(&mut t, std::ptr::null_mut(), 0); let _ = l.GetArguments(&mut a);
         let target = text(&t);
-        let about = [prop(&target, 0x0CEF7D53_FA64_11D1_A203_0000F81FEDEE, 3), prop(&target, 0xD5CDD502_2E9C_101B_9397_08002B2CF9AE, 15)].into_iter().flatten().collect::<Vec<_>>().join(" ");
+        let about = if !about { String::new() } else { [prop(&target, 0x0CEF7D53_FA64_11D1_A203_0000F81FEDEE, 3), prop(&target, 0xD5CDD502_2E9C_101B_9397_08002B2CF9AE, 15)].into_iter().flatten().collect::<Vec<_>>().join(" ") };
         Ok(Link { target, args: text(&a), about })
     }).ok()
 }
+/// Skróty z menu Start i autostartu: nazwa i cel. Tylko odczyt.
+pub fn menu_links() -> Vec<(String, crate::desktop::Link)> {
+    fn go(d: &std::path::Path, depth: u8, o: &mut Vec<PathBuf>) { for e in std::fs::read_dir(d).into_iter().flatten().flatten() { let p = e.path(); if p.is_dir() { if depth > 0 { go(&p, depth - 1, o) } } else if p.extension().is_some_and(|e| e.eq_ignore_ascii_case("lnk")) { o.push(p) } } }
+    let mut v = vec![];
+    for b in ["APPDATA", "ProgramData"] { if let Some(b) = std::env::var_os(b) { go(&PathBuf::from(b).join(r"Microsoft\Windows\Start Menu"), 5, &mut v); } }
+    v.into_iter().filter_map(|p| Some((p.file_stem()?.to_string_lossy().into_owned(), read_link(&p.to_string_lossy(), false)?))).collect()
+}
+/// Ścieżki działających programów.
+pub fn running() -> Vec<String> { crate::win::process_list().into_iter().filter_map(|p| crate::win::process_path(p.1)).collect() }
 /// Pliki exe, które Windows sam rozpoznał jako gry.
 pub fn games() -> std::collections::HashSet<String> { crate::win::games() }

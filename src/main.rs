@@ -1,5 +1,5 @@
 #![windows_subsystem = "windows"]
-use cleaner_core::{desktop::{self, Dirs, Icon as Item3, Screen, View}, deskview, engine::{Counters, Engine, Item}, finder::{inside, Finder, Found, Progress}, install::{Place, QUIET, UNINSTALL}, paths::AppPaths, registry::{Leftover, Registry}, safemode, update, win, NAME};
+use cleaner_core::{ai_brain::{self, Memory}, usage::{self, Usage, RARE_DAYS, DAY}, desktop::{self, Dirs, Icon as Item3, Screen, View}, deskview, engine::{Counters, Engine, Item}, finder::{inside, Finder, Found, Progress}, install::{Place, QUIET, UNINSTALL}, paths::AppPaths, registry::{Leftover, Registry}, safemode, update, win, NAME};
 use serde_json::{json, Value};
 use std::{collections::{HashMap, HashSet}, path::PathBuf, os::windows::process::CommandExt, process::Command, sync::{atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering::*}, Arc, Mutex}, thread, time::{Duration, Instant}};
 use tao::{dpi::LogicalSize, event::{Event, WindowEvent}, event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy}, platform::windows::{IconExtWindows, WindowExtWindows}, window::{Icon, Theme, WindowBuilder}};
@@ -28,6 +28,7 @@ struct State {
     view: Box<dyn View + Send + Sync>,
     dirs: Dirs,
     fake: bool,
+    /** odkąd Windows prowadzi historię uruchomień */ since: Mutex<Option<i64>>,
     release: Mutex<Option<update::Release>>,
     /** pobieranie aktualizacji zatrzymane */ halt: AtomicBool,
     /** zdarzenie, na które czeka poprzednia wersja */ hello: Mutex<Option<String>>,
@@ -38,12 +39,16 @@ fn js_reg(v: &[Leftover]) -> Value {
 }
 
 /// Wybór z okna: kategorie, foldery i rzeczy do usunięcia z pulpitu.
-struct Choice { cats: HashMap<String, String>, modes: HashMap<String, bool>, remove: HashSet<String>, layout: desktop::Layout }
+struct Choice { cats: HashMap<String, String>, modes: HashMap<String, bool>, remove: HashSet<String>, layout: desktop::Layout, stay: HashMap<String, bool>, /** wybrana propozycja ai_brain */ idea: Option<String>, /** kategorie przeciągnięte ręcznie */ moved: HashSet<String>, /** układ domyślny: bez zapisanych decyzji */ fresh: bool }
 fn choice(v: &Value) -> Choice {
     Choice { cats: v["cats"].as_object().into_iter().flatten().filter_map(|(k, x)| Some((k.clone(), x.as_str()?.to_owned()))).collect(),
         modes: v["modes"].as_object().into_iter().flatten().filter_map(|(k, x)| Some((k.clone(), x.as_bool()?))).collect(),
         remove: v["remove"].as_array().into_iter().flatten().filter_map(|x| x.as_str().map(str::to_owned)).collect(),
-        layout: desktop::Layout::read(&v["layout"]) }
+        layout: desktop::Layout::read(&v["layout"]),
+        stay: v["stay"].as_object().into_iter().flatten().filter_map(|(k, x)| Some((k.clone(), x.as_bool()?))).collect(),
+        idea: v["idea"].as_str().map(str::to_owned),
+        fresh: v["fresh"] == true,
+        moved: v["moved"].as_array().into_iter().flatten().filter_map(|x| x.as_str().map(str::to_owned)).collect() }
 }
 
 fn js_found(f: &Found, ms: u64) -> Value {
@@ -161,28 +166,42 @@ impl State {
         #[cfg(not(debug_assertions))]
         let screen = deskview::screen(&raw)?;
         let games = if self.fake { HashSet::new() } else { deskview::games() };
-        Ok((self.dirs.icons(raw, deskview::link, &games, &self.dirs.prefs()), screen))
+        let mut icons = self.dirs.icons(raw, deskview::link, &games, &self.dirs.prefs());
+        let (now, running) = (win::now_unix(), deskview::running());
+        let u = if self.fake { let mut u = Usage::default(); u.steam.insert("65540".into(), now - 200 * DAY); u } else { Usage::read() };
+        for i in icons.iter_mut().filter(|i| i.link.is_some()) { (i.last, i.uses) = u.of(i, &running, now); i.rare = i.last.is_some_and(|t| now - t > RARE_DAYS * DAY); }
+        *self.since.lock().unwrap() = u.since;
+        if icons.iter().any(|i| i.dir) {
+            use rayon::prelude::*;
+            icons.par_iter_mut().filter(|i| i.dir).for_each(|i| { i.last = usage::touched(std::path::Path::new(&i.path)); i.rare = i.last.is_some_and(|t| now - t > RARE_DAYS * DAY); });
+            let mut links = if self.fake { vec![] } else { deskview::menu_links() };
+            links.extend(icons.iter().filter(|i| !i.broken).filter_map(|i| Some((i.name.clone(), i.link.clone()?))));
+            for i in icons.iter_mut().filter(|i| i.dir) { i.hold = desktop::hold(&i.path, &running, &links); }
+        }
+        Ok((icons, screen))
     }
     fn js_backups(&self) -> Value { json!(self.dirs.backups().iter().map(|b| json!({"id": b.id, "moved": b.moves.len(), "removed": b.removed.iter().map(|r| &r.0).collect::<Vec<_>>()})).collect::<Vec<_>>()) }
     /// Odczytuje pulpit i pokazuje go w oknie. Niczego nie zmienia.
     fn desk(&self, note: Value) {
         let (icons, s) = match self.read_desk() { Ok(d) => d, Err(e) => { self.send(json!({"type": "desk", "error": e, "note": note})); return } };
-        let list: Vec<Value> = icons.iter().map(|i| json!({"path": i.path, "name": i.name, "x": i.x, "y": i.y, "cat": i.cat, "own": i.own, "public": i.public, "broken": i.broken, "dup": i.dup, "target": i.link.as_ref().map(|l| &l.target)})).collect();
+        let list: Vec<Value> = icons.iter().map(|i| json!({"path": i.path, "name": i.name, "x": i.x, "y": i.y, "cat": i.cat, "own": i.own, "public": i.public, "broken": i.broken, "dup": i.dup, "dir": i.dir, "hold": i.hold, "stay": i.stays(), "last": i.last, "rare": i.rare, "tuck": i.tucked(), "born": std::fs::metadata(&i.path).and_then(|m| m.created()).ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_secs()), "target": i.link.as_ref().map(|l| &l.target)})).collect();
+        // ai_brain liczy na tym samym, co zobaczy użytkownik: zaznaczone zepsute i podwójne skróty znikają.
+        let gone: HashSet<String> = icons.iter().filter(|i| (i.broken || i.dup.is_some()) && (i.own || i.public && win::is_admin())).map(|i| i.path.clone()).collect();
+        let mem = Memory::load(&self.dirs.store);
+        let ideas: Vec<Value> = ai_brain::propose(&icons, &self.dirs.prefs().modes, &gone, &s, &self.dirs.user, &mem, win::now_unix()).into_iter().map(|i| json!({"id": i.id, "name": i.name, "why": i.why, "modes": i.modes, "stay": i.stay, "layout": i.layout.json(), "liked": mem.liked.get(i.id).is_some_and(|x| *x > 0.),
+            "dots": i.cells.iter().map(|c| json!([c.col, c.row, desktop::CATS.iter().position(|k| k.0 == c.cat)])).collect::<Vec<_>>()})).collect();
         *self.desk.lock().unwrap() = Some((icons, s.clone()));
-        self.send(json!({"type": "desk", "icons": list, "cats": desktop::CATS.iter().map(|c| c.0).collect::<Vec<_>>(), "modes": self.dirs.prefs().modes, "layout": self.dirs.prefs().layout.json(), "backups": self.js_backups(), "note": note, "admin": win::is_admin(),
+        self.send(json!({"type": "desk", "ideas": ideas, "base": desktop::CATS.iter().map(|c| (c.0.to_owned(), json!(c.1))).collect::<serde_json::Map<_, _>>(), "since": *self.since.lock().unwrap(), "icons": list, "cats": desktop::CATS.iter().map(|c| c.0).collect::<Vec<_>>(), "modes": self.dirs.prefs().modes, "layout": self.dirs.prefs().layout.json(), "backups": self.js_backups(), "note": note, "admin": win::is_admin(),
             "screen": {"x": s.x, "y": s.y, "w": s.w, "h": s.h, "wx": s.wx, "wy": s.wy, "ww": s.ww, "wh": s.wh, "sx": s.sx, "sy": s.sy, "icon": s.icon, "hidden": s.hidden, "screens": s.screens}, "wall": {"fit": if self.fake { 4 } else { deskview::wallpaper().fit }}}));
     }
     fn plan(&self, c: &Choice) -> Option<desktop::Plan> {
-        let mut g = self.desk.lock().unwrap(); let (icons, s) = g.as_mut()?;
-        for i in icons.iter_mut() { if let Some(x) = c.cats.get(&i.path) { i.cat = x.clone(); } }
-        Some(desktop::plan(icons, &c.modes, &c.remove, &c.layout, s, &self.dirs.user))
+        let (mut icons, s) = self.desk.lock().unwrap().clone()?; // kopia, bo oglądana propozycja nie może wpływać na następną
+        for i in icons.iter_mut() { if c.fresh { i.stay = None; } if let Some(x) = c.cats.get(&i.path) { i.cat = x.clone(); } if let Some(x) = c.stay.get(&i.path) { i.stay = Some(*x); } }
+        Some(desktop::plan(&icons, &c.modes, &c.remove, &c.layout, &s, &self.dirs.user))
     }
     /// Zapamiętuje poprawki kategorii i wylicza podgląd.
     fn desk_plan(&self, mut c: Choice, random: Option<(bool, u64)>) {
-        let mut p = self.dirs.prefs();
-        for (k, v) in &c.cats { p.cats.insert(k.to_lowercase(), v.clone()); }
-        for (k, v) in &c.modes { p.modes.insert(k.clone(), *v); }
-        self.dirs.save_prefs(&p);
+        self.remember(&c, c.idea.is_none());
         if let Some((scatter, seed)) = random {
             c.layout = Default::default();
             let Some(p) = self.plan(&c) else { return };
@@ -193,6 +212,17 @@ impl State {
                 "cells": p.cells.iter().map(|c| json!({"path": c.path, "name": c.name, "cat": c.cat, "x": c.x, "y": c.y, "c": c.col, "r": c.row, "folder": c.folder, "count": c.count})).collect::<Vec<_>>()}));
         }
     }
+    /// Poprawki kategorii zapisuje od razu, a resztę tylko wtedy, gdy to wybór użytkownika, a nie oglądana propozycja.
+    fn remember(&self, c: &Choice, all: bool) {
+        let mut p = self.dirs.prefs();
+        for (k, v) in &c.cats { p.cats.insert(k.to_lowercase(), v.clone()); }
+        if all {
+            if c.fresh { p.stay.clear(); }
+            for (k, v) in &c.stay { p.stay.insert(k.to_lowercase(), *v); }
+            for (k, v) in &c.modes { p.modes.insert(k.clone(), *v); }
+        }
+        self.dirs.save_prefs(&p);
+    }
     fn desk_apply(&self, c: Choice) {
         // Zmieniamy tylko to, co było w podglądzie.
         let before: Option<HashSet<String>> = self.desk.lock().unwrap().as_ref().map(|d| d.0.iter().map(|i| i.path.clone()).collect());
@@ -200,7 +230,10 @@ impl State {
         if now.is_ok() && now.ok() != before { return self.desk(json!({"error": "Pulpit zmienił się od czasu podglądu, więc nic nie ruszałem. Sprawdź nowy podgląd i spróbuj jeszcze raz."})); }
         let Some(p) = self.plan(&c) else { return };
         let r = self.dirs.apply(&*self.view, &p, &win::stamp());
-        if r.is_ok() { let mut p = self.dirs.prefs(); p.layout = desktop::Layout { first: None, ..c.layout.clone() }; self.dirs.save_prefs(&p); }
+        if r.is_ok() {
+            self.remember(&c, true);
+            if let Some((_, s)) = &*self.desk.lock().unwrap() { let mut m = Memory::load(&self.dirs.store); m.learn(c.idea.as_deref(), &c.moved, &p.cells, s); m.save(&self.dirs.store); }
+            let mut p = self.dirs.prefs(); p.layout = desktop::Layout { first: None, ..c.layout.clone() }; self.dirs.save_prefs(&p); }
         self.desk(match r { Ok(r) => json!({"done": "apply", "moved": r.moved, "removed": r.removed, "placed": r.placed, "want": p.cells.len(), "failed": r.failed}), Err(e) => json!({"error": e}) });
     }
     fn desk_undo(&self, id: &str) {
@@ -454,7 +487,7 @@ fn main() {
         let _ = window.set_ignore_cursor_events(true);
     }
     let st = Arc::new(State { eng: Engine { paths }, items: Mutex::default(), busy: AtomicBool::new(false), run: Mutex::new(None), out: el.create_proxy(), drives, found: Mutex::default(), finding: Mutex::new(None), hwnd: window.hwnd() as isize, ready: AtomicBool::new(false), ask_safe: AtomicBool::new(std::env::args().any(|a| a == ASK_SAFE)),
-        ask_reg: AtomicBool::new(std::env::args().any(|a| a == ASK_REG)), reg, backup: Mutex::new(None), desk: Mutex::new(None), view, dirs, fake, release: Mutex::new(None), halt: AtomicBool::new(false), hello: Mutex::new(std::env::args().find_map(|a| a.strip_prefix(update::AFTER).map(str::to_owned))) });
+        ask_reg: AtomicBool::new(std::env::args().any(|a| a == ASK_REG)), reg, backup: Mutex::new(None), desk: Mutex::new(None), view, dirs, fake, since: Mutex::new(None), release: Mutex::new(None), halt: AtomicBool::new(false), hello: Mutex::new(std::env::args().find_map(|a| a.strip_prefix(update::AFTER).map(str::to_owned))) });
     let h = st.clone();
     // Obrazki robi jeden wątek z włączonym COM, żeby okno się nie zacinało.
     let (pics, queue) = std::sync::mpsc::channel::<(String, wry::RequestAsyncResponder)>();
