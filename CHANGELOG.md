@@ -2,6 +2,16 @@
 
 Pierwsze wydanie to 1.0.0. Wersje 0.x opisują wcześniejsze etapy pracy i nie były wydane.
 
+## 1.4.0 (2026-12-28)
+
+- Nowy wygląd całego programu i instalatora: karty, ikony przy pozycjach, pierścień z gradientem i pasek tytułu w kolorze okna.
+- Programy na listach mają ikony odczytane z komputera użytkownika.
+- Prostsza zakładka Pulpit: podgląd, gotowe układy i ramka „Co się stanie” z listą przenoszonych i usuwanych rzeczy. Pozostałe opcje są pod przyciskiem „Dostosuj”.
+- Nowe układy pulpitu: „Gaming” z grami na środku u dołu i „Praca” z grami schowanymi w folderach. „Gaming” pojawia się tylko wtedy, gdy na pulpicie są gry.
+- Pozostałe układy są wygodniejsze: grupy łatwiej odróżnić, a środek ekranu częściej zostaje wolny. Układy prawie takie same nie są pokazywane dwa razy.
+- Jeden przycisk „Losowy układ” z wyjaśnieniem zamiast dwóch losowań.
+- Naprawiono start, gdy okno otwiera się w tle. Program potrafił wtedy przejść na zwykłe okienka Windows.
+
 ## 1.3.2 (2026-12-28)
 
 - Nowa zakładka Autostart: lista programów uruchamianych przy logowaniu z rejestru, folderów Autostart, Sklepu i harmonogramu zadań.

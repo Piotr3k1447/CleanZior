@@ -60,10 +60,11 @@ Missing texts are shown in English.
 The Desktop tab arranges icons by category: games next to games, and programs next to similar programs. It collects loose files into folders on the desktop, such as Documents and Archives. It also finds broken and duplicate shortcuts.
 
 - You first see a preview with your own icons and wallpaper. The desktop changes only after you confirm.
+- At first it shows the preview, a few ready layouts and a short summary of what will happen. The other options are behind the Customize button.
 - In the preview you can drag whole categories or single icons, or shuffle the layout. The program remembers the layout you apply.
 - Folders go into one shared folder. Those used by a running program or a shortcut, and programming projects, stay in place unless you select them yourself.
 - Shortcuts not used for over 60 days are suggested for a separate folder, with the date shown. The date comes from the Windows launch history or, for Steam games, from Steam files. If the date is unknown, the program says so and selects nothing.
-- `ai_brain` suggests several layouts and learns from the ones you approve. It is a set of rules that remembers your choices, not a language model. It works on your computer and sends nothing.
+- The program suggests several layouts, such as Gaming or Work, and learns from the ones you approve. A layout is shown only when it suits the desktop, so Gaming needs games. It is a set of rules that remembers your choices, not a language model. It works on your computer and sends nothing.
 - Click an icon in the preview to change its category.
 - The names of new folders follow the program language. After you change the language, existing folders are still recognized.
 - A backup is saved before any change. Items removed from the desktop go to `%LOCALAPPDATA%\Cleaner\Pulpit` and can be restored one by one or together with the whole layout.

@@ -294,3 +294,13 @@ fn prawdziwy_rejestr_roundtrip_bez_dotykania_autostartu() {
     assert_eq!(r.dword(Hive::User, &key, "State"), Some(2));
     assert!(r.write_dword(Hive::User, &format!(r"{}\Brak", t.base), "State", 1).is_err(), "nie tworzymy nieistniejących kluczy");
 }
+
+/// Ikona bierze się z pliku programu, a ścieżki sieciowej w ogóle nie dotykamy.
+#[test]
+fn program_z_polecenia() {
+    let p = cleaner_core::startup::program;
+    assert_eq!(p(r#""C:\A b\x.exe" --cicho"#).as_deref(), Some(r"C:\A b\x.exe"));
+    assert_eq!(p(r"C:\Program Files\X\x.EXE /s").as_deref(), Some(r"C:\Program Files\X\x.EXE"));
+    assert_eq!(p(r"%SystemRoot%\y.exe"), Some(format!(r"{}\y.exe", std::env::var("SystemRoot").unwrap())));
+    for zle in [r"\\serwer\x\y.exe", r#""\\serwer\x.exe""#, "y.exe", "", "%BRAK_TAKIEJ%\\y.exe"] { assert_eq!(p(zle), None, "{zle}"); }
+}

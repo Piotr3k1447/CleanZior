@@ -12,11 +12,12 @@ fn desk() -> Vec<Icon> {
     for i in 0..5 { v.push(ic(&format!("Folder {i}"), "Foldery", 526, Some(10), 0)); } v
 }
 fn modes() -> HashMap<String, bool> { CATS.iter().map(|c| (c.0.to_string(), c.1)).collect() }
-fn go(v: &[Icon], m: &Memory) -> Vec<Idea> { propose(v, &modes(), &HashSet::new(), &Fake::screen(), &Folders::at(Path::new(r"C:\D"), &Default::default()), m, NOW) }
+fn go(v: &[Icon], m: &Memory) -> Vec<Idea> { on(v, m, &Fake::screen()) }
+fn on(v: &[Icon], m: &Memory, s: &Screen) -> Vec<Idea> { propose(v, &modes(), &HashSet::new(), s, &Folders::at(Path::new(r"C:\D"), &Default::default()), m, NOW) }
 
 #[test]
 fn proponuje_rozne_poprawne_uklady() {
-    let v = desk(); let i = go(&v, &Memory::default()); let ids: Vec<_> = i.iter().map(|x| x.id).collect(); assert_eq!(ids, ["teraz", "pod-reka", "strefy", "minimalny"]);
+    let v = desk(); let i = go(&v, &Memory::default()); let ids: Vec<_> = i.iter().map(|x| x.id).collect(); assert_eq!(ids, ["teraz", "pod-reka", "gaming", "strefy", "minimalny"]);
     for x in &i {
         let u: HashSet<_> = x.cells.iter().map(|c| (c.col, c.row)).collect(); assert!(u.len() == x.cells.len() && !x.why.is_empty() && x.cells.iter().all(|c| c.x + 48 <= 1920 && c.y + 48 <= 1040), "{}", x.id);
         // Nic nie ginie: każda ikona jest na pulpicie albo w folderze.
@@ -25,17 +26,59 @@ fn proponuje_rozne_poprawne_uklady() {
     }
     let first: Vec<_> = { let mut c: Vec<_> = i[1].cells.iter().filter(|c| c.col == 0).collect(); c.sort_by_key(|c| c.row); c.iter().map(|c| c.name.as_str()).collect() };
     assert!(first[..3] == ["Discord", "Code", "OBS"] && !first.contains(&"Dawny"), "{first:?}");
-    assert!(i[0].cells.iter().filter(|c| c.cat == "Gry").all(|c| c.col >= 15), "gry zostają po prawej"); assert!(i[3].cells.len() < i[0].cells.len());
+    assert!(i[0].cells.iter().filter(|c| c.cat == "Gry").all(|c| c.col >= 15), "gry zostają po prawej"); assert!(i[4].cells.len() < i[0].cells.len());
     // Bez historii użycia nie udaje, że wie, co jest ulubione.
     let blank: Vec<Icon> = v.into_iter().map(|mut i| { i.last = None; i.rare = false; i }).collect(); assert!(go(&blank, &Memory::default()).iter().all(|x| x.id != "pod-reka"));
+}
+
+/// Pulpit o podanej wielkości, ikony poustawiane bez ładu.
+fn big(games: usize, work: usize, other: usize, files: usize, dirs: usize) -> Vec<Icon> {
+    let mut v = vec![ic("Kosz", "System", 26, None, 0)]; v[0].own = false; v[0].link = None;
+    let mut add = |n: usize, cats: &[&str], days: i64| for i in 0..n { let c = cats[i % cats.len()]; let k = v.len() as i32; let mut x = ic(&format!("{c} {i:03}"), c, 26 + (k * 7 % 19) * 100, (c != "Foldery").then_some(days + (i as i64 * 3) % 50), (i % 9) as u32); x.y = 2 + (k * 5 % 10) * 100; v.push(x); };
+    add(games, &["Gry", "Gry", "Gry", "Launchery gier"], 2); add(work, &["Programowanie", "Biuro", "Internet", "Grafika i wideo", "AI"], 1); add(other, &["Narzędzia", "Inne programy", "Komunikatory", "Muzyka"], 4); add(files, &["Dokumenty", "Zdjęcia i filmy", "Archiwa"], 5); add(dirs, &["Foldery"], 0);
+    v.iter_mut().filter(|i| i.dir).for_each(|i| i.hold = Some("x".into())); v
+}
+fn scr(w: i32, h: i32, sx: i32) -> Screen { Screen { w, h, ww: w, wh: h - 40, sx, sy: 100, icon: 48, screens: 1, ..Default::default() } }
+
+/// Każdy układ ma być wygodny na różnych ekranach, a gdy się nie da, nie pokazuje się wcale.
+#[test]
+fn uklady_sa_wygodne_na_roznych_ekranach() {
+    let show = std::env::var_os("CLEANER_SHOW").is_some();
+    for (sn, s) in [("1366x768", scr(1366, 768, 76)), ("1920x1080", scr(1920, 1080, 76)), ("3440x1440", scr(3440, 1440, 76)), ("1080x1920", scr(1080, 1920, 76)), ("800x600", scr(800, 600, 100))] {
+        for (dn, v) in [("maly", big(3, 4, 2, 2, 1)), ("sredni", big(20, 14, 12, 12, 8)), ("duzy", big(60, 25, 25, 40, 20)), ("bez gier", big(0, 14, 10, 10, 6))] {
+            let (cols, rows) = (s.ww / s.sx, s.wh / s.sy);
+            for i in on(&v, &Memory::default(), &s) {
+                let at = |c: &str| i.cells.iter().filter(|x| x.cat == c).map(|x| (x.col, x.row)).collect::<Vec<_>>(); let who = format!("{sn} {dn} {}", i.id);
+                if show { println!("== {who}: {}", i.why); for r in 0..rows { println!("{}", (0..cols).map(|c| i.cells.iter().find(|x| (x.col, x.row) == (c, r)).map_or('.', |x| x.cat.chars().next().unwrap())).collect::<String>()); } }
+                assert_eq!(i.cells.iter().map(|c| (c.col, c.row)).collect::<HashSet<_>>().len(), i.cells.len(), "{who}");
+                assert!(i.id != "gaming" || dn != "bez gier", "{who}");
+                // Środek ekranu widać tam, gdzie układ to obiecuje.
+                let mid = i.cells.iter().filter(|c| c.col >= cols / 3 && c.col < cols - cols / 3 && c.row >= rows / 3 && c.row < rows - rows / 3).count();
+                if i.id == "strefy" { assert_eq!(mid, 0, "{who}"); }
+                if i.id == "minimalny" { assert!(i.cells.iter().all(|c| c.col < cols / 2), "{who}"); }
+                if i.id == "gaming" {
+                    // Wszystkie gry i launchery są razem, w dolnej połowie i niedaleko środka.
+                    let g = [at("Gry"), at("Launchery gier")].concat(); assert_eq!(g.len(), v.iter().filter(|i| i.cat == "Gry" || i.cat == "Launchery gier").count(), "{who}");
+                    assert!(g.iter().all(|p| p.1 >= rows / 2) || g.iter().any(|p| p.0 == 0), "{who}"); let (a, b) = (g.iter().map(|p| p.0).min().unwrap(), g.iter().map(|p| p.0).max().unwrap());
+                    assert!(i.cells.iter().all(|c| ["Gry", "Launchery gier"].contains(&c.cat.as_str()) || c.col < a || c.col > b), "{who}");
+                }
+                if i.id == "praca" { assert!(at("Gry").is_empty() && at("Launchery gier").is_empty() && at("Programowanie").iter().all(|p| p.0 < cols / 2), "{who}"); }
+            }
+        }
+    }
+    let ids = |v: &[Icon], s: &Screen| on(v, &Memory::default(), s).iter().map(|i| i.id).collect::<Vec<_>>();
+    assert_eq!(ids(&big(20, 14, 12, 12, 8), &scr(1920, 1080, 76)), ["teraz", "pod-reka", "gaming", "praca", "strefy", "minimalny"]);
+    assert!(ids(&big(1, 14, 10, 10, 6), &scr(1920, 1080, 76)).contains(&"gaming"));
+    // Układ taki sam jak ostatnio zastosowany nie jest pokazywany drugi raz.
+    let v = big(20, 14, 12, 12, 8); let s = scr(1920, 1080, 76); let i = on(&v, &Memory::default(), &s); let own = i[2].cells.clone(); assert!(distinct(i, &own).iter().all(|i| i.id != "gaming"));
 }
 
 #[test]
 fn uczy_sie_z_wyborow() {
     let v = desk(); let d = std::env::temp_dir().join(format!("cleaner-brain-{}", std::process::id())); let mut m = Memory::load(&d); assert_eq!(m, Memory::default());
-    let i = go(&v, &m); let mut cells = i[2].cells.clone(); for c in cells.iter_mut().filter(|c| c.cat == "Gry") { c.col = 9; } // użytkownik postawił gry na środku
-    m.learn(Some("strefy"), &HashSet::from(["Gry".to_string()]), &cells, &Fake::screen()); m.save(&d); assert_eq!(Memory::load(&d), m);
-    let i = go(&v, &m); assert_eq!(i[0].id, "strefy"); let g: Vec<_> = i[0].cells.iter().filter(|c| c.cat == "Gry").map(|c| c.col).collect(); assert!(g.iter().all(|c| (8..=11).contains(c)), "{g:?}");
+    let i = go(&v, &m); let mut cells = i.iter().find(|x| x.id == "pod-reka").unwrap().cells.clone(); for c in cells.iter_mut().filter(|c| c.cat == "Gry") { c.col = 9; } // użytkownik postawił gry na środku
+    m.learn(Some("pod-reka"), &HashSet::from(["Gry".to_string()]), &cells, &Fake::screen()); m.save(&d); assert_eq!(Memory::load(&d), m);
+    let i = go(&v, &m); assert_eq!(i[0].id, "pod-reka"); let g: Vec<_> = i[0].cells.iter().filter(|c| c.cat == "Gry" && c.col > 0).map(|c| c.col).collect(); assert!(!g.is_empty() && g.iter().all(|c| (8..=11).contains(c)), "{g:?}");
     for _ in 0..3 { m.learn(Some("minimalny"), &HashSet::new(), &cells, &Fake::screen()); } assert_eq!(go(&v, &m)[0].id, "minimalny");
     std::fs::write(d.join("ai_brain.json"), "zepsute").unwrap(); assert_eq!(Memory::load(&d), Memory::default()); std::fs::remove_dir_all(&d).unwrap();
 }

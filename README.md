@@ -52,10 +52,11 @@ Tłumaczenia zrobiła AI i nie sprawdzały ich osoby, dla których to język ojc
 Zakładka „Pulpit” układa ikony kategoriami: gry obok gier, a programy obok podobnych programów. Luźne pliki zbiera w folderach na pulpicie, np. Dokumenty i Archiwa. Znajduje też zepsute i podwójne skróty.
 
 - Najpierw pokazuje podgląd z Twoimi ikonami i tapetą. Pulpit zmienia się dopiero po potwierdzeniu.
-- Na podglądzie przeciągniesz całe kategorie albo pojedyncze ikony, np. gry na prawo. Możesz też wylosować układ. Zastosowany układ program zapamięta.
+- Na początku widać podgląd, gotowe układy do wyboru i krótkie podsumowanie, co się stanie. Reszta opcji jest pod przyciskiem „Dostosuj”.
+- Na podglądzie przeciągniesz całe kategorie albo pojedyncze ikony, np. gry na prawo. Przycisk „Losowy układ” rozstawia grupy w innych miejscach. Zastosowany układ program zapamięta.
 - Foldery zbiera w „Foldery do uporządkowania”. Te, z których korzysta działający program lub skrót, i projekty programistyczne zostają na miejscu, chyba że sam je zaznaczysz.
 - Skróty nieużywane od ponad 60 dni proponuje przenieść do folderu „Rzadko używane” i podaje datę. Datę bierze z historii uruchomień Windows, a dla gier ze Steama z plików Steama. Gdy daty nie zna, pisze o tym i niczego nie zaznacza.
-- `ai_brain` proponuje kilka układów, np. „Najczęściej używane pod ręką” albo „Minimalny”, i uczy się z tych, które zatwierdzisz. To zestaw reguł z pamięcią wyborów, a nie model językowy. Działa na Twoim komputerze i niczego nie wysyła.
+- Program proponuje kilka układów, np. „Najczęściej używane pod ręką”, „Gaming”, „Praca” albo „Jak najmniej ikon”, i uczy się z tych, które zatwierdzisz. Układ pojawia się tylko wtedy, gdy pasuje do pulpitu, np. „Gaming” wymaga gier. To zestaw reguł z pamięcią wyborów, a nie model językowy. Działa na Twoim komputerze i niczego nie wysyła.
 - Nowe foldery dostają nazwy w języku programu. Po zmianie języka program nadal rozpoznaje te, które już utworzył.
 - Kliknij ikonę na podglądzie, żeby zmienić jej kategorię. Program zapamięta poprawkę.
 - Przed zmianami zapisuje kopię. Rzeczy usunięte z pulpitu trafiają do `%LOCALAPPDATA%\Cleaner\Pulpit`, skąd można je przywrócić pojedynczo lub razem z całym układem.

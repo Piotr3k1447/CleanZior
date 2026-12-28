@@ -264,10 +264,11 @@ pub fn set_enabled<B: Backend>(b: &mut B, id: &str, enabled: bool) -> Result<(),
     }
 }
 
-pub fn json<B: Backend>(b: &mut B) -> Value {
+pub fn json<B: Backend>(b: &mut B) -> Value { to_json(&list(b)) }
+pub fn to_json(l: &[Entry]) -> Value {
     json!({
         "type": "startup",
-        "items": list(b).into_iter().map(|e| json!({
+        "items": l.iter().map(|e| json!({
             "id": e.id,
             "name": e.name,
             "detail": e.detail,
@@ -287,12 +288,39 @@ pub struct Real { test: Option<(String, PathBuf)> }
 impl Real {
     pub fn new() -> Self { Self::default() }
     pub fn fake(key: &str, folders: PathBuf) -> Self { Self { test: Some((key.into(), folders)) } }
+    fn folder(&self, common: bool) -> Option<PathBuf> {
+        match &self.test {
+            Some((_, d)) => Some(d.join(if common { "common" } else { "user" })),
+            None => known(if common { &FOLDERID_CommonStartup } else { &FOLDERID_Startup }),
+        }
+    }
+    /// Skąd wziąć ikonę: plik programu, skrót albo `!rodzina` aplikacji ze Sklepu.
+    pub fn icon(&self, e: &Entry) -> Option<String> {
+        match &e.kind {
+            Kind::Folder { common, file } => Some(self.folder(*common)?.join(file).to_string_lossy().into_owned()),
+            Kind::Uwp { family, .. } => Some(format!("!{family}")),
+            Kind::Run { .. } => program(&e.detail),
+            Kind::Task { path } => program(e.detail.strip_prefix(path.as_str())?.trim_start_matches(" · ")),
+        }
+    }
     fn at(&self, hive: Hive, key: &str) -> (Hive, String) {
         match &self.test {
             Some((base, _)) => (Hive::User, format!("{base}\\{}\\{key}", if hive == Hive::User { "user" } else { "machine" })),
             None => (hive, key.into()),
         }
     }
+}
+
+/// Plik programu z polecenia. Ścieżki sieciowe pomijamy, żeby samo pokazanie listy nie łączyło się z innym komputerem.
+pub fn program(cmd: &str) -> Option<String> {
+    let c = cmd.trim();
+    let p = match c.strip_prefix('"') {
+        Some(q) => q.split('"').next()?.to_owned(),
+        None => match c.to_ascii_lowercase().find(".exe") { Some(i) => c[..i + 4].to_owned(), None => return None },
+    };
+    let mut out = String::new();
+    for (i, part) in p.split('%').enumerate() { if i % 2 == 1 { out += &std::env::var(part).ok()?; } else { out += part; } }
+    (out.as_bytes().get(1) == Some(&b':')).then_some(out)
 }
 
 fn failed(code: u32) -> String { tr!("Nie udało się zapisać zmiany (błąd {1}).", code) }
@@ -342,11 +370,7 @@ impl Backend for Real {
         write_number(hive, &key, name, REG_QWORD, &value.to_le_bytes())
     }
     fn folder_files(&mut self, common: bool) -> Vec<String> {
-        let dir = match &self.test {
-            Some((_, d)) => Some(d.join(if common { "common" } else { "user" })),
-            None => known(if common { &FOLDERID_CommonStartup } else { &FOLDERID_Startup }),
-        };
-        let Some(dir) = dir else { return Vec::new() };
+        let Some(dir) = self.folder(common) else { return Vec::new() };
         std::fs::read_dir(dir).into_iter().flatten().flatten().filter_map(|e| {
             let name = e.file_name().to_string_lossy().into_owned();
             if name.eq_ignore_ascii_case("desktop.ini") || !e.file_type().ok()?.is_file() {

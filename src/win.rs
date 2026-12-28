@@ -329,3 +329,9 @@ pub fn games() -> HashSet<String> {
     }
     o
 }
+
+/// Pasek tytułu w kolorze okna (0xRRGGBB). Windows 10 tego nie zna i zostawia swój ciemny.
+pub fn title_color(hwnd: isize, rgb: u32) {
+    let c = (rgb & 0xff) << 16 | rgb & 0xff00 | rgb >> 16;
+    unsafe { windows_sys::Win32::Graphics::Dwm::DwmSetWindowAttribute(hwnd as _, 35, &c as *const u32 as _, 4); }
+}

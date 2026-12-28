@@ -127,6 +127,31 @@ pub fn icon_bmp(path: &str, size: i32) -> Option<Vec<u8>> {
     }
 }
 
+/// Programy z menu Start razem z aplikacjami ze Sklepu: nazwa i identyfikator.
+pub fn apps() -> Vec<(String, String)> {
+    unsafe {
+        let go = || -> R<Vec<(String, String)>> {
+            let dir: IShellItem = SHGetKnownFolderItem(&FOLDERID_AppsFolder, KF_FLAG_DEFAULT, None)?;
+            let list: IEnumShellItems = dir.BindToHandler(None, &BHID_EnumItems)?;
+            let mut out = vec![];
+            loop {
+                let mut one = [None]; let mut n = 0;
+                if list.Next(&mut one, Some(&mut n)).is_err() || n == 0 { break; }
+                let Some(i) = one[0].take() else { break };
+                if let (Ok(a), Ok(b)) = (i.GetDisplayName(SIGDN_NORMALDISPLAY), i.GetDisplayName(SIGDN_PARENTRELATIVEPARSING)) { out.push((take(a), take(b))); }
+            }
+            Ok(out)
+        };
+        go().unwrap_or_default()
+    }
+}
+/// Ikona programu o tej nazwie, wzięta z tego komputera. Najpierw dokładna nazwa, potem taka, która ma ją w środku jako słowo.
+pub fn app_icon(apps: &[(String, String)], name: &str, size: i32) -> Option<Vec<u8>> {
+    let n = name.to_lowercase();
+    let id = apps.iter().find(|a| a.0.to_lowercase() == n).or_else(|| apps.iter().filter(|a| format!(" {} ", a.0.to_lowercase()).contains(&format!(" {n} "))).min_by_key(|a| a.0.len()))?;
+    icon_bmp(&format!("shell:AppsFolder\\{}", id.1), size)
+}
+
 pub fn user_dir() -> Option<PathBuf> { unsafe { SHGetKnownFolderPath(&FOLDERID_Desktop, KF_FLAG_DEFAULT, None).ok().map(|p| PathBuf::from(take(p))) } }
 pub fn public_dir() -> Option<PathBuf> { unsafe { SHGetKnownFolderPath(&FOLDERID_PublicDesktop, KF_FLAG_DEFAULT, None).ok().map(|p| PathBuf::from(take(p))) } }
 

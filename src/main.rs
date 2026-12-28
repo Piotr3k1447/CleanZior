@@ -24,6 +24,7 @@ struct State {
     ask_reg: AtomicBool,
     reg: Registry,
     backup: Mutex<Option<PathBuf>>,
+    /** skąd brać ikony autostartu, w kolejności listy */ starts: Mutex<Vec<Option<String>>>, /** programy z menu Start */ apps: std::sync::OnceLock<Vec<(String, String)>>,
     /** ostatnio odczytany pulpit */ desk: Mutex<Option<(Vec<Item3>, Screen)>>,
     view: Box<dyn View + Send + Sync>,
     dirs: Dirs,
@@ -188,7 +189,12 @@ impl State {
         // ai_brain liczy na tym samym, co zobaczy użytkownik: zaznaczone zepsute i podwójne skróty znikają.
         let gone: HashSet<String> = icons.iter().filter(|i| (i.broken || i.dup.is_some()) && (i.own || i.public && win::is_admin())).map(|i| i.path.clone()).collect();
         let mem = Memory::load(&self.dirs.store);
-        let ideas: Vec<Value> = ai_brain::propose(&icons, &self.dirs.prefs().modes, &gone, &s, &self.dirs.folders(), &mem, win::now_unix()).into_iter().map(|i| json!({"id": i.id, "name": i.name, "why": i.why, "modes": i.modes, "stay": i.stay, "layout": i.layout.json(), "liked": mem.liked.get(i.id).is_some_and(|x| *x > 0.),
+        let (prefs, dirs) = (self.dirs.prefs(), self.dirs.folders());
+        let own = if prefs.layout.cats.is_empty() && prefs.layout.icons.is_empty() { vec![] } else { desktop::plan(&icons, &prefs.modes, &gone, &prefs.layout, &s, &dirs).cells };
+        let mut ideas = ai_brain::distinct(ai_brain::propose(&icons, &prefs.modes, &gone, &s, &dirs, &mem, win::now_unix()), &own);
+        // Ostatni układ ma swoją kartę, więc przy wielu propozycjach „Jak teraz” już nic nie wnosi.
+        if !own.is_empty() && ideas.len() > 5 { ideas.retain(|i| i.id != "teraz"); }
+        let ideas: Vec<Value> = ideas.into_iter().map(|i| json!({"id": i.id, "name": i.name, "why": i.why, "modes": i.modes, "stay": i.stay, "layout": i.layout.json(), "liked": mem.liked.get(i.id).is_some_and(|x| *x > 0.),
             "dots": i.cells.iter().map(|c| json!([c.col, c.row, desktop::CATS.iter().position(|k| k.0 == c.cat)])).collect::<Vec<_>>()})).collect();
         *self.desk.lock().unwrap() = Some((icons, s.clone()));
         self.send(json!({"type": "desk", "ideas": ideas, "base": desktop::CATS.iter().map(|c| (c.0.to_owned(), json!(c.1))).collect::<serde_json::Map<_, _>>(), "since": *self.since.lock().unwrap(), "icons": list, "cats": desktop::CATS.iter().map(|c| c.0).collect::<Vec<_>>(), "modes": self.dirs.prefs().modes, "layout": self.dirs.prefs().layout.json(), "backups": self.js_backups(), "note": note, "admin": win::is_admin(),
@@ -246,6 +252,8 @@ impl State {
     }
     /// Obrazki do podglądu: tapeta i ikony rzeczy, które są na pulpicie.
     fn picture(&self, path: &str) -> Option<(&'static str, Vec<u8>)> {
+        let apps = || self.apps.get_or_init(deskview::apps);
+        if let Some(n) = path.strip_prefix("/app/") { return Some(("image/bmp", deskview::app_icon(apps(), &n.replace("%20", " "), 48)?)); }
         let mut p = path.trim_start_matches('/').split('/');
         match (p.next()?, p.next_back().and_then(|n| n.parse::<usize>().ok())) {
             ("wall", _) => {
@@ -255,6 +263,11 @@ impl State {
                 Some((if b.starts_with(b"\x89PNG") { "image/png" } else if b.starts_with(b"BM") { "image/bmp" } else if b.get(8..12) == Some(b"WEBP") { "image/webp" } else { "image/jpeg" }, b))
             }
             ("folder", _) => Some(("image/bmp", deskview::icon_bmp(&self.dirs.store.parent()?.to_string_lossy(), 96).or_else(|| deskview::icon_bmp(&self.dirs.user.to_string_lossy(), 96))?)),
+            ("start", Some(n)) => {
+                let f = self.starts.lock().unwrap().get(n)?.clone()?;
+                let f = match f.strip_prefix('!') { Some(fam) => format!("shell:AppsFolder\\{}", apps().iter().find(|a| a.1.split('!').next() == Some(fam))?.1), None => f };
+                Some(("image/bmp", deskview::icon_bmp(&f, 48)?))
+            }
             ("icon", Some(n)) => { let f = self.desk.lock().unwrap().as_ref()?.0.get(n)?.path.clone(); Some(("image/bmp", deskview::icon_bmp(&f, 96)?)) }
             _ => None,
         }
@@ -383,7 +396,7 @@ impl State {
             "page" => { let _ = Command::new("explorer.exe").arg("https://github.com/Piotr3k1447/CleanZior/releases/latest").spawn(); }
             "lang" => if let Some(c) = v["code"].as_str().filter(|c| lang::set(c)) { lang::save(&self.eng.paths.local.join("Cleaner"), c); self.send(json!({"type": "lang", "lang": lang::js()})); }
             "scan" => self.spawn(|s| s.scan()),
-            "startup" => self.spawn(|s| { let mut b = s.startup(); s.send(startup::json(&mut b)); }),
+            "startup" => self.spawn(|s| { let mut b = s.startup(); let l = startup::list(&mut b); *s.starts.lock().unwrap() = l.iter().map(|e| b.icon(e)).collect(); s.send(startup::to_json(&l)); }),
             "startuptoggle" => {
                 let id = v["id"].as_str().unwrap_or("").to_owned();
                 let enabled = v["enabled"] == true;
@@ -498,7 +511,7 @@ fn main() {
     }
     let el = EventLoopBuilder::<Msg>::with_user_event().build();
     let mut wb = WindowBuilder::new().with_title(NAME).with_theme(Some(Theme::Dark))
-        .with_inner_size(LogicalSize::new(1120.0, 760.0)).with_min_inner_size(LogicalSize::new(900.0, 600.0)).with_background_color((14, 17, 22, 255));
+        .with_inner_size(LogicalSize::new(1180.0, 780.0)).with_min_inner_size(LogicalSize::new(900.0, 600.0)).with_background_color((15, 24, 32, 255));
     if let Ok(i) = Icon::from_resource(1, None) { wb = wb.with_window_icon(Some(i)); }
     let window = wb.build(&el).expect("okno");
     // Okno testu nie przeszkadza na ekranie i nie przyjmuje kliknięć.
@@ -507,8 +520,9 @@ fn main() {
         window.set_outer_position(tao::dpi::PhysicalPosition::new(-9000, 100));
         let _ = window.set_ignore_cursor_events(true);
     }
+    win::title_color(window.hwnd() as isize, 0x121b22);
     let st = Arc::new(State { eng: Engine { paths }, items: Mutex::default(), busy: AtomicBool::new(false), run: Mutex::new(None), out: el.create_proxy(), drives, found: Mutex::default(), finding: Mutex::new(None), hwnd: window.hwnd() as isize, ready: AtomicBool::new(false), ask_safe: AtomicBool::new(std::env::args().any(|a| a == ASK_SAFE)),
-        ask_reg: AtomicBool::new(std::env::args().any(|a| a == ASK_REG)), reg, backup: Mutex::new(None), desk: Mutex::new(None), view, dirs, fake, since: Mutex::new(None), release: Mutex::new(None), halt: AtomicBool::new(false), hello: Mutex::new(std::env::args().find_map(|a| a.strip_prefix(update::AFTER).map(str::to_owned))) });
+        ask_reg: AtomicBool::new(std::env::args().any(|a| a == ASK_REG)), reg, backup: Mutex::new(None), desk: Mutex::new(None), starts: Mutex::default(), apps: std::sync::OnceLock::new(), view, dirs, fake, since: Mutex::new(None), release: Mutex::new(None), halt: AtomicBool::new(false), hello: Mutex::new(std::env::args().find_map(|a| a.strip_prefix(update::AFTER).map(str::to_owned))) });
     let h = st.clone();
     // Obrazki robi jeden wątek z włączonym COM, żeby okno się nie zacinało.
     let (pics, queue) = std::sync::mpsc::channel::<(String, wry::RequestAsyncResponder)>();
@@ -527,7 +541,7 @@ fn main() {
     #[cfg(debug_assertions)]
     let builder = match std::env::var("CLEANER_TEST_JS").ok().and_then(|f| std::fs::read_to_string(f).ok()) { Some(j) => builder.with_initialization_script(j), None => builder };
     let view = builder
-        .with_background_color((14, 17, 22, 255))
+        .with_background_color((15, 24, 32, 255)).with_focused(false)
         .with_initialization_script(format!("window.__lang={}", lang::js()))
         .with_html(include_str!("../ui/index.html"))
         .with_navigation_handler(|u| u.starts_with("about:") || u.starts_with("data:text/html"))
@@ -542,6 +556,8 @@ fn main() {
     { broken |= std::env::var_os("CLEANER_TEST_PLAIN").is_some(); }
     if broken { window.set_visible(false); st.plain(); return; }
     let view = view.unwrap();
+    // Fokus osobno: gdy Windows go odmówi, bo okno otwiera się w tle, program ma działać dalej, a nie przejść na zwykłe okienka.
+    let _ = view.focus();
     if win::safe_mode() {
         let s = st.clone();
         thread::spawn(move || {
