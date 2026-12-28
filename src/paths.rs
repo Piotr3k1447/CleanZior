@@ -25,6 +25,8 @@ impl AppPaths {
         for app in ["Trae", "Code", "Claude"] {
             for d in ["User", "ModularData", "Local Storage", "IndexedDB", "Backups", "Network"] { content.push(norm(&roaming.join(app).join(d))); }
         }
+        // Kopie pulpitu i rejestru, które zrobił ten program.
+        for d in ["Pulpit", "Kopie rejestru"] { content.push(norm(&local.join("Cleaner").join(d))); }
         Self { profile, local, roaming, temp, windows, program_data, drive, recycle_bin, containers, content }
     }
 

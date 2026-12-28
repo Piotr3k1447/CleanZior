@@ -73,6 +73,13 @@ impl Place {
         if ok { Ok(()) } else { Err("Program jest zainstalowany, ale nie udało się dodać go do listy aplikacji Windows.".into()) }
     }
 
+    /// Po aktualizacji: nowy numer wersji na liście aplikacji, jeśli to zainstalowany program.
+    pub fn refresh(&self, exe: &Path) {
+        if !same(exe, &self.exe()) || !win::user_has(&self.key) { return; }
+        win::user_set(&self.key, "DisplayVersion", env!("CARGO_PKG_VERSION"));
+        if let Ok(m) = fs::metadata(exe) { win::user_set_num(&self.key, "EstimatedSize", m.len().div_ceil(1024) as u32); }
+    }
+
     /// Usuwa skróty do tej instalacji, wpis na liście aplikacji i dane okna. Kopie rejestru zostają.
     /// Sam plik exe usuwa `remove_exe`, bo działający program nie może skasować siebie.
     pub fn uninstall(&self, data: bool) {

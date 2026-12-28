@@ -2,6 +2,16 @@
 
 Pierwsze wydanie to 1.0.0. Wersje 0.x opisują wcześniejsze etapy pracy i nie były wydane.
 
+## 1.2.0 (2026-12-28)
+
+- Autoaktualizacje: program sprawdza przy starcie, czy na GitHubie jest nowsza wersja, i pyta o zgodę.
+- Nowa zakładka Pulpit: układa ikony kategoriami i zbiera luźne pliki w folderach.
+- Gry z jednej serii stoją obok siebie i po kolei, a launchery przy grach.
+- Podgląd pulpitu po porządkach z prawdziwymi ikonami i tapetą.
+- Własny układ: przeciąganie całych kategorii i pojedynczych ikon w podglądzie oraz losowanie układu.
+- Zepsute i podwójne skróty na pulpicie.
+- Kopia przed zmianami: cofanie całego pulpitu albo przywracanie pojedynczych rzeczy.
+
 ## 1.1.0 (2026-12-28)
 
 - Dwie wersje do pobrania: instalator i portable.

@@ -248,6 +248,7 @@ pub fn user_set(key: &str, name: &str, val: &str) -> bool {
 pub fn user_set_num(key: &str, name: &str, val: u32) -> bool {
     unsafe { RegSetKeyValueW(HKEY_CURRENT_USER, wide(key).as_ptr(), wide(name).as_ptr(), REG_DWORD, &val as *const u32 as _, 4) == 0 }
 }
+pub fn user_has(key: &str) -> bool { unsafe { let mut h = ptr::null_mut(); let ok = RegOpenKeyExW(HKEY_CURRENT_USER, wide(key).as_ptr(), 0, KEY_READ, &mut h) == 0; if ok { RegCloseKey(h); } ok } }
 pub fn user_del_key(key: &str) { unsafe { RegDeleteKeyW(HKEY_CURRENT_USER, wide(key).as_ptr()); } }
 
 /// Wartości tekstowe w HKEY_LOCAL_MACHINE.
@@ -278,4 +279,23 @@ pub fn stamp() -> String {
         GetLocalTime(&mut t);
         format!("{:04}-{:02}-{:02} {:02}-{:02}-{:02}", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond)
     }
+}
+
+/// Gry zapamiętane przez Windows (pasek gry), małymi literami. Tylko odczyt.
+pub fn games() -> HashSet<String> {
+    let base = r"System\GameConfigStore\Children"; let mut o = HashSet::new();
+    unsafe {
+        let mut h = ptr::null_mut();
+        if RegOpenKeyExW(HKEY_CURRENT_USER, wide(base).as_ptr(), 0, KEY_READ, &mut h) != 0 { return o; }
+        for i in 0.. {
+            let mut n = [0u16; 256]; let mut l = 256u32;
+            if RegEnumKeyExW(h, i, n.as_mut_ptr(), &mut l, ptr::null(), ptr::null_mut(), ptr::null_mut(), ptr::null_mut()) != 0 { break; }
+            let k = format!("{base}\\{}", String::from_utf16_lossy(&n[..l as usize])); let mut b = [0u16; 1024]; let mut c = 2048u32;
+            if RegGetValueW(HKEY_CURRENT_USER, wide(&k).as_ptr(), wide("MatchedExeFullPath").as_ptr(), RRF_RT_REG_SZ, ptr::null_mut(), b.as_mut_ptr() as _, &mut c) == 0 {
+                o.insert(String::from_utf16_lossy(&b[..b.iter().position(|c| *c == 0).unwrap_or(0)]).to_lowercase());
+            }
+        }
+        RegCloseKey(h);
+    }
+    o
 }

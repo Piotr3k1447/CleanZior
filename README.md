@@ -21,6 +21,12 @@ Instalator nie wymaga uprawnień administratora. Kopie rejestru zostają na dysk
 - Pliki nie są podpisane cyfrowo, więc Windows może pokazać ostrzeżenie SmartScreen.
 - Pliki systemowe Windows wymagają uruchomienia jako administrator. Przycisk do tego jest w programie.
 
+### Aktualizacje
+
+Od wersji 1.2.0 program przy starcie pyta GitHuba, czy jest nowsze wydanie. Nie wysyła przy tym żadnych danych o komputerze ani plikach. Po Twojej zgodzie pobiera nową wersję, sprawdza jej sumę SHA-256 i uruchamia się ponownie. Jeśli nowa wersja nie wystartuje, wraca poprzednia.
+
+Wersje 1.0.0 i 1.1.0 trzeba zaktualizować ręcznie.
+
 ## Co robi
 
 | Zakładka | Co znajduje | Jak usuwa |
@@ -32,6 +38,15 @@ Instalator nie wymaga uprawnień administratora. Kopie rejestru zostają na dysk
 - Pozycje „Zdecyduj sam” nie są zaznaczone domyślnie.
 - Grę lub program pokazuje jako jeden cały folder, nigdy w częściach.
 - Listę duplikatów tworzy na podstawie próbek. Przed usunięciem porównuje całą zawartość i zawsze zostawia jedną kopię.
+
+### Pulpit
+
+Zakładka „Pulpit” układa ikony kategoriami: gry obok gier, a programy obok podobnych programów. Luźne pliki zbiera w folderach na pulpicie, np. Dokumenty i Archiwa. Znajduje też zepsute i podwójne skróty.
+
+- Najpierw pokazuje podgląd z Twoimi ikonami i tapetą. Pulpit zmienia się dopiero po potwierdzeniu.
+- Na podglądzie przeciągniesz całe kategorie albo pojedyncze ikony, np. gry na prawo. Możesz też wylosować układ. Zastosowany układ program zapamięta.
+- Kliknij ikonę na podglądzie, żeby zmienić jej kategorię. Program zapamięta poprawkę.
+- Przed zmianami zapisuje kopię. Rzeczy usunięte z pulpitu trafiają do `%LOCALAPPDATA%\Cleaner\Pulpit`, skąd można je przywrócić pojedynczo lub razem z całym układem.
 
 ### Rejestr
 
@@ -48,6 +63,7 @@ Przed usunięciem zapisuje kopię `.reg` w `%LOCALAPPDATA%\Cleaner\Kopie rejestr
 - Prawdziwego restartu do trybu awaryjnego. Ta funkcja przeszła testy tylko na symulowanym systemie.
 - Czy okno programu działa w trybie awaryjnym. Jeśli się nie otworzy, program ma pokazać prostsze komunikaty.
 - Usuwania wpisów rejestru wymagających administratora. Pozostałe usuwanie z rejestru sprawdzono na sztucznych wpisach.
+- Porządkowania pulpitu na kilku ekranach i z włączonym autorozmieszczaniem ikon na prawdziwym pulpicie. Autorozmieszczanie sprawdzono tylko na sztucznym.
 - Działania na innych komputerach niż ten, na którym program powstał.
 
 Usuwanie w zakładce „Czyszczenie” jest nieodwracalne, więc przejrzyj listę przed kliknięciem.
@@ -76,8 +92,10 @@ cargo run --release --example find D:\
 | `src/paths.rs` | Ochrona miejsc, których nie wolno usuwać |
 | `src/engine.rs` | Analiza i usuwanie |
 | `src/finder.rs` | Duże pliki i duplikaty |
+| `src/desktop.rs`, `src/deskview.rs` | Porządkowanie pulpitu |
 | `src/registry.rs` | Wpisy w rejestrze |
 | `src/safemode.rs` | Tryb awaryjny |
+| `src/update.rs` | Aktualizacje z GitHuba |
 | `src/install.rs`, `src/setup.rs` | Instalacja, odinstalowanie i okno instalatora |
 | `ui/` | Wygląd |
 

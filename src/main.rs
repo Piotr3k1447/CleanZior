@@ -1,7 +1,7 @@
 #![windows_subsystem = "windows"]
-use cleaner_core::{engine::{Counters, Engine, Item}, finder::{inside, Finder, Found, Progress}, install::{Place, QUIET, UNINSTALL}, paths::AppPaths, registry::{Leftover, Registry}, safemode, win, NAME};
+use cleaner_core::{desktop::{self, Dirs, Icon as Item3, Screen, View}, deskview, engine::{Counters, Engine, Item}, finder::{inside, Finder, Found, Progress}, install::{Place, QUIET, UNINSTALL}, paths::AppPaths, registry::{Leftover, Registry}, safemode, update, win, NAME};
 use serde_json::{json, Value};
-use std::{collections::HashSet, path::PathBuf, os::windows::process::CommandExt, process::Command, sync::{atomic::{AtomicBool, AtomicUsize, Ordering::*}, Arc, Mutex}, thread, time::{Duration, Instant}};
+use std::{collections::{HashMap, HashSet}, path::PathBuf, os::windows::process::CommandExt, process::Command, sync::{atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering::*}, Arc, Mutex}, thread, time::{Duration, Instant}};
 use tao::{dpi::LogicalSize, event::{Event, WindowEvent}, event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy}, platform::windows::{IconExtWindows, WindowExtWindows}, window::{Icon, Theme, WindowBuilder}};
 use wry::{WebContext, WebViewBuilder};
 
@@ -24,10 +24,26 @@ struct State {
     ask_reg: AtomicBool,
     reg: Registry,
     backup: Mutex<Option<PathBuf>>,
+    /** ostatnio odczytany pulpit */ desk: Mutex<Option<(Vec<Item3>, Screen)>>,
+    view: Box<dyn View + Send + Sync>,
+    dirs: Dirs,
+    fake: bool,
+    release: Mutex<Option<update::Release>>,
+    /** pobieranie aktualizacji zatrzymane */ halt: AtomicBool,
+    /** zdarzenie, na które czeka poprzednia wersja */ hello: Mutex<Option<String>>,
 }
 
 fn js_reg(v: &[Leftover]) -> Value {
     json!(v.iter().map(|l| json!({"key": l.key, "value": l.value, "what": l.what, "label": l.label, "size": l.size, "admin": l.admin})).collect::<Vec<_>>())
+}
+
+/// Wybór z okna: kategorie, foldery i rzeczy do usunięcia z pulpitu.
+struct Choice { cats: HashMap<String, String>, modes: HashMap<String, bool>, remove: HashSet<String>, layout: desktop::Layout }
+fn choice(v: &Value) -> Choice {
+    Choice { cats: v["cats"].as_object().into_iter().flatten().filter_map(|(k, x)| Some((k.clone(), x.as_str()?.to_owned()))).collect(),
+        modes: v["modes"].as_object().into_iter().flatten().filter_map(|(k, x)| Some((k.clone(), x.as_bool()?))).collect(),
+        remove: v["remove"].as_array().into_iter().flatten().filter_map(|x| x.as_str().map(str::to_owned)).collect(),
+        layout: desktop::Layout::read(&v["layout"]) }
 }
 
 fn js_found(f: &Found, ms: u64) -> Value {
@@ -106,6 +122,109 @@ impl State {
         let results: Vec<Value> = picks.iter().zip(&res).zip(cs.iter()).map(|((p, r), c)| json!({"name": p.0, "freed": c.freed.load(Relaxed), "failed": 0, "skipped": r.as_ref().err()})).collect();
         self.send(json!({"type": "done", "moved": true, "results": results, "freed": total(|c| c.freed.load(Relaxed)), "files": total(|c| c.deleted.load(Relaxed)),
             "registry": reg, "stopped": cs.iter().any(|c| c.stop.load(Relaxed)), "ms": t.elapsed().as_millis() as u64, "disk": self.disk()}));
+    }
+
+    /// Po starcie: porządki po poprzedniej aktualizacji i pytanie GitHuba o nowszą wersję.
+    fn updates(self: &Arc<Self>) {
+        let after = self.hello.lock().unwrap().take();
+        if let Some(name) = &after { update::started(name); self.send(json!({"type": "updated", "version": env!("CARGO_PKG_VERSION")})); }
+        let s = self.clone();
+        thread::spawn(move || {
+            if let Ok(exe) = std::env::current_exe() {
+                if after.is_some() { if let Some(p) = Place::real() { p.refresh(&exe); } }
+                let old = update::old_file(&exe);
+                for _ in 0..20 { if !old.exists() || std::fs::remove_file(&old).is_ok() { break; } thread::sleep(Duration::from_millis(500)); }
+            }
+            if s.fake && std::env::var_os("CLEANER_TEST_API").is_none() { return; }
+            if let Some(r) = update::check(env!("CARGO_PKG_VERSION")) {
+                s.send(json!({"type": "update", "version": r.version, "notes": r.notes, "size": r.size}));
+                *s.release.lock().unwrap() = Some(r);
+            }
+        });
+    }
+    fn update(&self) {
+        let Some(r) = self.release.lock().unwrap().clone() else { return };
+        self.halt.store(false, Relaxed);
+        let (done, finished) = (AtomicU64::new(0), AtomicBool::new(false));
+        let got = thread::scope(|sc| {
+            sc.spawn(|| while !finished.load(Relaxed) { self.send(json!({"type": "downloading", "done": done.load(Relaxed), "size": r.size})); thread::sleep(Duration::from_millis(100)); });
+            let b = update::download(&r, &done, &self.halt); finished.store(true, Relaxed); b
+        });
+        let res = got.and_then(|b| { self.send(json!({"type": "starting"})); let exe = std::env::current_exe().map_err(|e| e.to_string())?; update::install(&exe, &b, 40_000) });
+        match res { Ok(()) => { let _ = self.out.send_event(Msg::Exit); } Err(e) => self.send(json!({"type": "updatefail", "error": e})) }
+    }
+
+    fn read_desk(&self) -> Result<(Vec<Item3>, Screen), String> {
+        let raw = self.view.list()?;
+        #[cfg(debug_assertions)]
+        let screen = if self.fake { desktop::Fake::screen() } else { deskview::screen(&raw)? };
+        #[cfg(not(debug_assertions))]
+        let screen = deskview::screen(&raw)?;
+        let games = if self.fake { HashSet::new() } else { deskview::games() };
+        Ok((self.dirs.icons(raw, deskview::link, &games, &self.dirs.prefs()), screen))
+    }
+    fn js_backups(&self) -> Value { json!(self.dirs.backups().iter().map(|b| json!({"id": b.id, "moved": b.moves.len(), "removed": b.removed.iter().map(|r| &r.0).collect::<Vec<_>>()})).collect::<Vec<_>>()) }
+    /// Odczytuje pulpit i pokazuje go w oknie. Niczego nie zmienia.
+    fn desk(&self, note: Value) {
+        let (icons, s) = match self.read_desk() { Ok(d) => d, Err(e) => { self.send(json!({"type": "desk", "error": e, "note": note})); return } };
+        let list: Vec<Value> = icons.iter().map(|i| json!({"path": i.path, "name": i.name, "x": i.x, "y": i.y, "cat": i.cat, "own": i.own, "public": i.public, "broken": i.broken, "dup": i.dup, "target": i.link.as_ref().map(|l| &l.target)})).collect();
+        *self.desk.lock().unwrap() = Some((icons, s.clone()));
+        self.send(json!({"type": "desk", "icons": list, "cats": desktop::CATS.iter().map(|c| c.0).collect::<Vec<_>>(), "modes": self.dirs.prefs().modes, "layout": self.dirs.prefs().layout.json(), "backups": self.js_backups(), "note": note, "admin": win::is_admin(),
+            "screen": {"x": s.x, "y": s.y, "w": s.w, "h": s.h, "wx": s.wx, "wy": s.wy, "ww": s.ww, "wh": s.wh, "sx": s.sx, "sy": s.sy, "icon": s.icon, "hidden": s.hidden, "screens": s.screens}, "wall": {"fit": if self.fake { 4 } else { deskview::wallpaper().fit }}}));
+    }
+    fn plan(&self, c: &Choice) -> Option<desktop::Plan> {
+        let mut g = self.desk.lock().unwrap(); let (icons, s) = g.as_mut()?;
+        for i in icons.iter_mut() { if let Some(x) = c.cats.get(&i.path) { i.cat = x.clone(); } }
+        Some(desktop::plan(icons, &c.modes, &c.remove, &c.layout, s, &self.dirs.user))
+    }
+    /// Zapamiętuje poprawki kategorii i wylicza podgląd.
+    fn desk_plan(&self, mut c: Choice, random: Option<(bool, u64)>) {
+        let mut p = self.dirs.prefs();
+        for (k, v) in &c.cats { p.cats.insert(k.to_lowercase(), v.clone()); }
+        for (k, v) in &c.modes { p.modes.insert(k.clone(), *v); }
+        self.dirs.save_prefs(&p);
+        if let Some((scatter, seed)) = random {
+            c.layout = Default::default();
+            let Some(p) = self.plan(&c) else { return };
+            if let Some((_, s)) = &*self.desk.lock().unwrap() { c.layout = desktop::random(&p.cells, s, scatter, seed); }
+        }
+        if let Some(p) = self.plan(&c) {
+            self.send(json!({"type": "deskplan", "layout": c.layout.json(), "over": p.over, "moves": p.moves.iter().map(|m| json!([m.0, m.1])).collect::<Vec<_>>(), "remove": p.remove,
+                "cells": p.cells.iter().map(|c| json!({"path": c.path, "name": c.name, "cat": c.cat, "x": c.x, "y": c.y, "c": c.col, "r": c.row, "folder": c.folder, "count": c.count})).collect::<Vec<_>>()}));
+        }
+    }
+    fn desk_apply(&self, c: Choice) {
+        // Zmieniamy tylko to, co było w podglądzie.
+        let before: Option<HashSet<String>> = self.desk.lock().unwrap().as_ref().map(|d| d.0.iter().map(|i| i.path.clone()).collect());
+        let now = self.view.list().map(|l| l.into_iter().map(|r| r.path).collect::<HashSet<_>>());
+        if now.is_ok() && now.ok() != before { return self.desk(json!({"error": "Pulpit zmienił się od czasu podglądu, więc nic nie ruszałem. Sprawdź nowy podgląd i spróbuj jeszcze raz."})); }
+        let Some(p) = self.plan(&c) else { return };
+        let r = self.dirs.apply(&*self.view, &p, &win::stamp());
+        if r.is_ok() { let mut p = self.dirs.prefs(); p.layout = desktop::Layout { first: None, ..c.layout.clone() }; self.dirs.save_prefs(&p); }
+        self.desk(match r { Ok(r) => json!({"done": "apply", "moved": r.moved, "removed": r.removed, "placed": r.placed, "want": p.cells.len(), "failed": r.failed}), Err(e) => json!({"error": e}) });
+    }
+    fn desk_undo(&self, id: &str) {
+        let r = self.dirs.undo(&*self.view, id);
+        self.desk(match r { Ok(r) => json!({"done": "undo", "moved": r.moved, "removed": r.removed, "failed": r.failed}), Err(e) => json!({"error": e}) });
+    }
+    fn desk_restore(&self, id: &str, path: &str) {
+        let r = self.dirs.restore(&*self.view, id, path);
+        self.desk(match r { Ok(()) => json!({"done": "restore", "name": path.rsplit('\\').next(), "failed": []}), Err(e) => json!({"error": e}) });
+    }
+    /// Obrazki do podglądu: tapeta i ikony rzeczy, które są na pulpicie.
+    fn picture(&self, path: &str) -> Option<(&'static str, Vec<u8>)> {
+        let mut p = path.trim_start_matches('/').split('/');
+        match (p.next()?, p.next_back().and_then(|n| n.parse::<usize>().ok())) {
+            ("wall", _) => {
+                let f = deskview::wallpaper().file?;
+                if std::fs::metadata(&f).ok()?.len() > 60 << 20 { return None; }
+                let b = std::fs::read(f).ok()?;
+                Some((if b.starts_with(b"\x89PNG") { "image/png" } else if b.starts_with(b"BM") { "image/bmp" } else if b.get(8..12) == Some(b"WEBP") { "image/webp" } else { "image/jpeg" }, b))
+            }
+            ("folder", _) => Some(("image/bmp", deskview::icon_bmp(&self.dirs.store.parent()?.to_string_lossy(), 96).or_else(|| deskview::icon_bmp(&self.dirs.user.to_string_lossy(), 96))?)),
+            ("icon", Some(n)) => { let f = self.desk.lock().unwrap().as_ref()?.0.get(n)?.path.clone(); Some(("image/bmp", deskview::icon_bmp(&f, 96)?)) }
+            _ => None,
+        }
     }
 
     /// Jedna operacja naraz.
@@ -223,6 +342,9 @@ impl State {
         let Ok(v) = serde_json::from_str::<Value>(body) else { return };
         let ids = || v["ids"].as_array().map(|a| a.iter().filter_map(|x| x.as_u64().map(|n| n as usize)).collect::<HashSet<_>>()).unwrap_or_default();
         match v["cmd"].as_str().unwrap_or("") {
+            "hello" => self.updates(),
+            "update" => self.spawn(|s| s.update()),
+            "page" => { let _ = Command::new("explorer.exe").arg("https://github.com/Piotr3k1447/CleanZior/releases/latest").spawn(); }
             "scan" => self.spawn(|s| s.scan()),
             "clean" => { let ids = ids(); if !ids.is_empty() { self.spawn(move |s| s.clean(ids)); } }
             "running" => {
@@ -231,6 +353,7 @@ impl State {
                 self.send(json!({"type": "running", "running": r}));
             }
             "stop" => {
+                self.halt.store(true, Relaxed);
                 if let Some(c) = &*self.run.lock().unwrap() { c.iter().for_each(|c| c.stop.store(true, Relaxed)); }
                 if let Some(p) = &*self.finding.lock().unwrap() { p.stop.store(true, Relaxed); }
             }
@@ -253,6 +376,14 @@ impl State {
                     else { it.top.first().map(|t| format!("/select,\"{}\"", t.0)) });
                 if let Some(p) = path { let _ = Command::new("explorer.exe").raw_arg(p).spawn(); }
             }
+            "desk" => self.spawn(|s| s.desk(Value::Null)),
+            // Od razu, bez kolejki zadań: to ułamek sekundy, a prośba nie może przepaść, gdy kończy się poprzednie zadanie.
+            "deskplan" => self.desk_plan(choice(&v), None),
+            "deskrandom" => self.desk_plan(choice(&v), Some((v["scatter"] == true, v["seed"].as_u64().unwrap_or(1)))),
+            "deskapply" => { let c = choice(&v); self.spawn(move |s| s.desk_apply(c)); }
+            "deskundo" => if let Some(id) = v["id"].as_str().map(str::to_owned) { self.spawn(move |s| s.desk_undo(&id)); },
+            "deskrestore" => if let (Some(id), Some(p)) = (v["id"].as_str().map(str::to_owned), v["path"].as_str().map(str::to_owned)) { self.spawn(move |s| s.desk_restore(&id, &p)); },
+            "deskcopies" => { let _ = Command::new("explorer.exe").arg(&self.dirs.store).spawn(); }
             "regcheck" => self.spawn(|s| { let v = s.leftovers(vec![]); s.send(json!({"type": "reg", "registry": v})); }),
             "regskip" => self.set_gone(&[]),
             "regclean" => {
@@ -276,7 +407,7 @@ fn uninstall(quiet: bool) {
     // Tylko zainstalowany program odinstalowuje sam siebie. Wersja portable nic tu nie zmienia.
     let me = std::env::current_exe().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
     if me != p.exe().to_string_lossy().to_lowercase() { return; }
-    if !quiet && !win::message(&format!("Odinstalować {NAME}? Kopie rejestru zostaną na dysku."), true) { return; }
+    if !quiet && !win::message(&format!("Odinstalować {NAME}? Kopie rejestru i pulpitu zostaną na dysku."), true) { return; }
     // Inne okna programu: dowolne oraz te, które działają z folderu instalacji.
     let others = || win::process_list().into_iter().filter(|p| p.0 == NAME.to_lowercase() && p.1 != std::process::id())
         .map(|p| win::process_path(p.1).is_none_or(|x| x.to_lowercase() == me)).collect::<Vec<_>>();
@@ -303,6 +434,14 @@ fn main() {
         reg = Registry::fake(r"Software\CleanerTest-okno");
         drives = vec![(r.to_string_lossy().into_owned(), "test".into())];
     }
+    let (user, public) = (deskview::user_dir().unwrap_or_else(|| paths.profile.join("Desktop")), deskview::public_dir().unwrap_or_default());
+    #[allow(unused_mut)]
+    let (mut dirs, mut view, mut fake): (Dirs, Box<dyn View + Send + Sync>, bool) = (Dirs { user, public, store: paths.local.join("Cleaner").join("Pulpit") }, Box::new(deskview::Real), false);
+    #[cfg(debug_assertions)]
+    if std::env::var_os("CLEANER_TEST_ROOT").is_some() {
+        dirs = Dirs { user: paths.profile.join("Desktop"), public: paths.profile.join("Wspolny"), store: dirs.store };
+        (view, fake) = (Box::new(desktop::Fake::new(&dirs.user, &dirs.public)), true);
+    }
     let el = EventLoopBuilder::<Msg>::with_user_event().build();
     let mut wb = WindowBuilder::new().with_title(NAME).with_theme(Some(Theme::Dark))
         .with_inner_size(LogicalSize::new(1120.0, 760.0)).with_min_inner_size(LogicalSize::new(900.0, 600.0)).with_background_color((14, 17, 22, 255));
@@ -310,13 +449,24 @@ fn main() {
     let window = wb.build(&el).expect("okno");
     // Okno testu nie przeszkadza na ekranie i nie przyjmuje kliknięć.
     #[cfg(debug_assertions)]
-    if std::env::var_os("CLEANER_TEST_ROOT").is_some() {
+    if std::env::var_os("CLEANER_TEST_JS").is_some() {
         window.set_outer_position(tao::dpi::PhysicalPosition::new(-9000, 100));
         let _ = window.set_ignore_cursor_events(true);
     }
     let st = Arc::new(State { eng: Engine { paths }, items: Mutex::default(), busy: AtomicBool::new(false), run: Mutex::new(None), out: el.create_proxy(), drives, found: Mutex::default(), finding: Mutex::new(None), hwnd: window.hwnd() as isize, ready: AtomicBool::new(false), ask_safe: AtomicBool::new(std::env::args().any(|a| a == ASK_SAFE)),
-        ask_reg: AtomicBool::new(std::env::args().any(|a| a == ASK_REG)), reg, backup: Mutex::new(None) });
+        ask_reg: AtomicBool::new(std::env::args().any(|a| a == ASK_REG)), reg, backup: Mutex::new(None), desk: Mutex::new(None), view, dirs, fake, release: Mutex::new(None), halt: AtomicBool::new(false), hello: Mutex::new(std::env::args().find_map(|a| a.strip_prefix(update::AFTER).map(str::to_owned))) });
     let h = st.clone();
+    // Obrazki robi jeden wątek z włączonym COM, żeby okno się nie zacinało.
+    let (pics, queue) = std::sync::mpsc::channel::<(String, wry::RequestAsyncResponder)>();
+    let ps = st.clone();
+    thread::spawn(move || {
+        unsafe { let _ = windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_APARTMENTTHREADED); }
+        for (path, out) in queue {
+            let (mime, body) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| ps.picture(&path))).ok().flatten().unwrap_or(("", vec![]));
+            let code = if body.is_empty() { 404 } else { 200 };
+            if let Ok(r) = wry::http::Response::builder().status(code).header("Content-Type", mime).body(body) { out.respond(r); }
+        }
+    });
     let mut ctx = WebContext::new(Some(data));
     let builder = WebViewBuilder::new_with_web_context(&mut ctx);
     // Tylko wersja deweloperska: skrypt testu interfejsu.
@@ -326,6 +476,7 @@ fn main() {
         .with_background_color((14, 17, 22, 255))
         .with_html(include_str!("../ui/index.html"))
         .with_navigation_handler(|u| u.starts_with("about:") || u.starts_with("data:text/html"))
+        .with_asynchronous_custom_protocol("pulpit".into(), move |_, r, out| { let _ = pics.send((r.uri().path().to_owned(), out)); })
         .with_ipc_handler(move |r| h.handle(r.body()))
         .build(&window);
     // Sprzątamy wpis startowy po poprzednim trybie awaryjnym.

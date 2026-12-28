@@ -66,6 +66,16 @@ select{font:inherit;color:var(--text);background:var(--row);border:1px solid var
 .where{display:block;color:var(--dim);font-size:12.5px;font-weight:400;overflow-wrap:anywhere}.kids{padding:0 0 6px 34px}.kids .item{background:none;margin:0}.kids .item:hover{background:#ffffff08}
 .note{color:var(--dim);padding:8px 2px}.copy{display:grid;grid-template-columns:20px 1fr auto;gap:14px;align-items:center;padding:8px 16px;cursor:pointer}.copy .link,.one{margin:0;font-size:12.5px}.gh{display:flex;gap:14px;padding:12px 16px 4px;align-items:baseline}.gh .name{flex:1}.item .copy:last-child{padding-bottom:14px}
 .pn{display:block;overflow-wrap:anywhere}
+#vDeskL{overflow-x:hidden;scrollbar-gutter:stable}.stage{position:relative;overflow:hidden;border-radius:12px;background:#000 center/cover no-repeat;margin-bottom:10px;cursor:default}.stage>div{position:absolute;left:0;top:0;transform-origin:0 0}
+.ic{position:absolute;display:flex;flex-direction:column;align-items:center;color:#fff;text-align:center;padding:2px 3px;border-radius:4px;transition:transform .5s cubic-bezier(.2,.8,.2,1),opacity .35s}.ic img{flex:none;pointer-events:none;object-fit:contain}
+.ic span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;line-height:1.25;margin-top:3px;max-width:100%;text-shadow:0 1px 3px #000,0 0 2px #000;flex:none}
+.ic:hover,.ic.hot{background:#ffffff30}.ic.cur{background:#4fe3a855;outline:2px solid var(--mint)}.ic.off{opacity:0;pointer-events:none}.tb{position:absolute;background:#10151ee6}
+.ic{cursor:grab;touch-action:none}.ic.drag{transition:none;cursor:grabbing;z-index:3;background:#4fe3a83d}.stage.now .ic{cursor:default}.lay{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:6px}.lay .ghost{padding:8px 12px}
+.stage.full{position:fixed;inset:0;z-index:5;margin:auto;border-radius:0}.shade{position:fixed;inset:0;background:#070a0e;z-index:4}.fx{position:fixed;right:18px;bottom:18px;z-index:6;background:var(--panel);border:1px solid var(--line);color:var(--text)}
+.seg{display:inline-flex;background:var(--row);border-radius:10px;padding:3px}.seg button{padding:6px 14px;border-radius:8px;color:var(--dim)}.seg button[aria-pressed=true]{background:#2b3544;color:var(--text);font-weight:600}
+.pick{display:flex;align-items:center;gap:12px;min-height:44px;color:var(--dim);margin-bottom:8px}.pick b{color:var(--text);font-weight:600;overflow-wrap:anywhere}.pick div{flex:1}
+.item .copy select,.cath select{padding:5px 8px}.cath{display:grid;grid-template-columns:1fr auto 28px;gap:14px;align-items:center;padding:10px 12px 10px 16px}.cath button{width:28px;height:28px;border-radius:7px;color:var(--dim);display:grid;place-items:center}.cath button:hover{background:#2a3444}.cath svg{width:14px}.item .copy img{width:24px;height:24px;object-fit:contain}
+.say{border:1px solid var(--line);border-radius:12px;padding:12px 16px;margin-bottom:10px;overflow-wrap:anywhere}.say b{display:block;font-weight:600}.say span{color:var(--dim)}.say.bad b{color:var(--amber)}
 </style></head>
 <body class="busy">
 <aside>
@@ -83,10 +93,13 @@ select{font:inherit;color:var(--text);background:var(--row);border:1px solid var
   <button class="ghost" id="safe" disabled>Uruchom w trybie awaryjnym</button>
 </aside>
 <main>
-  <nav role="tablist"><button role="tab" id="t0" aria-selected="true">Czyszczenie</button><button role="tab" id="t1" aria-selected="false">Duże i rzadko używane</button><button role="tab" id="t2" aria-selected="false">Duplikaty</button></nav>
+  <div class="admin" id="upBar" hidden style="margin:16px 28px 0"><span id="upT"></span><button id="upNews">Co nowego</button><button id="upGo">Zaktualizuj</button><button id="upNo" style="color:var(--dim)">Później</button></div>
+  <nav role="tablist"><button role="tab" id="t0" aria-selected="true">Czyszczenie</button><button role="tab" id="t1" aria-selected="false">Duże i rzadko używane</button><button role="tab" id="t2" aria-selected="false">Duplikaty</button><button role="tab" id="t3" aria-selected="false">Pulpit</button></nav>
   <div class="drives" id="vDrv" hidden></div>
   <div id="vBig" hidden style="display:none"><div class="bar"><p id="bInfo"></p><select id="age" aria-label="Nieużywane od"><option value="30">Nieużywane od 30 dni</option><option value="90" selected>Nieużywane od 90 dni</option><option value="180">Nieużywane od pół roku</option><option value="365">Nieużywane od roku</option><option value="0">Bez względu na datę</option></select><select id="min" aria-label="Najmniejszy rozmiar"><option value="100">Od 100 MB</option><option value="500">Od 500 MB</option><option value="1024" selected>Od 1 GB</option><option value="5120">Od 5 GB</option></select></div><div class="list" id="big1"></div></div>
   <div id="vDup" hidden style="display:none"><div class="bar"><p id="dInfo"></p></div><div class="list" id="dup1"></div></div>
+  <div id="vDesk" hidden style="display:none"><div class="bar"><div class="seg" role="group" aria-label="Podgląd"><button id="dNow" aria-pressed="false">Teraz</button><button id="dPo" aria-pressed="true">Po porządkach</button></div><button class="ghost" id="dBig">Powiększ</button><p></p><button class="ghost" id="dUndo" hidden>Kopie i cofanie</button></div>
+    <div class="list" id="vDeskL"><div id="dSay"></div><div class="shade" id="dShade" hidden></div><div class="stage" id="dStage"><div></div></div><button class="ghost fx" id="dClose" hidden>Zamknij podgląd</button><div class="lay"><div class="seg" role="group" aria-label="Co przeciągać"><button id="dgC" aria-pressed="true">Przeciągaj kategorie</button><button id="dgI" aria-pressed="false">Przeciągaj ikony</button></div><button class="ghost" id="rnC">Losuj kategorie</button><button class="ghost" id="rnA">Losuj wszystko</button><button class="ghost" id="rn0">Układ domyślny</button></div><div class="pick" id="dPick"></div><div id="dIss"></div><div id="dCats"></div></div></div>
   <div id="vList" hidden style="display:contents">
     <div class="bar"><p id="info"></p><button class="ghost" id="selRec">Zalecane</button><button class="ghost" id="selAll">Wszystko</button><button class="ghost" id="selNone">Nic</button></div>
     <div class="admin" id="adminBar"><span>Pliki systemowe Windows wymagają uprawnień administratora.</span><button id="admin">Uruchom jako administrator</button></div>
@@ -109,10 +122,10 @@ const ORDER=["Narzędzia AI","Windows i pliki tymczasowe","Gry i grafika","Przeg
 let items=[],sel=new Set(),disk=null,admin=false,busy=true;
 const locked=i=>i.admin&&!admin,chosen=()=>items.filter(i=>sel.has(i.id)),sum=a=>a.reduce((s,i)=>s+i.size,0);
 let tab=0,drives=[],pickD=new Set(),E=null,by=new Map(),G=[],P=new Map(),fInfo="",cleanV="msg";
-function view(v){for(const[id,n]of[["vList","list"],["vBig","big"],["vDup","dup"]]){$(id).style.display=v===n?"contents":"none";$(id).hidden=v!==n}$("vMsg").hidden=v!=="msg";$("vDone").hidden=v!=="done";$("vDrv").hidden=v!=="drv"}
+function view(v){for(const[id,n]of[["vList","list"],["vBig","big"],["vDup","dup"],["vDesk","desk"]]){$(id).style.display=v===n?"contents":"none";$(id).hidden=v!==n}$("vMsg").hidden=v!=="msg";$("vDone").hidden=v!=="done";$("vDrv").hidden=v!=="drv"}
 function arc(c,from,len){const C=2*Math.PI*90,e=document.querySelector("."+c);e.style.strokeDasharray=`${Math.max(0,len)*C} ${C}`;e.style.strokeDashoffset=-from*C}
 function ring(s){if(!disk||!disk.total)return;const used=(disk.total-disk.free)/disk.total,x=Math.min(used,s/disk.total);arc("c2",0,x);arc("c1",x,used-x);$("legend").hidden=false;$("l1").textContent=size(s);$("l2").textContent=size(Math.max(0,disk.total-disk.free-s));$("l3").textContent=size(disk.free)}
-function setBusy(b){busy=b;document.body.classList.toggle("busy",b);$("again").disabled=$("safe").disabled=b;for(const t of["t0","t1","t2"])$(t).disabled=b;if(b)$("go").disabled=true}
+function setBusy(b){busy=b;document.body.classList.toggle("busy",b);$("again").disabled=$("safe").disabled=b;for(const t of["t0","t1","t2","t3"])$(t).disabled=b;if(b)$("go").disabled=true}
 function refresh(){if(tab)return refreshF();$("again").textContent="Analizuj ponownie";$("again").hidden=false;const s=sum(chosen());$("big").textContent=size(s);$("sub").textContent="do odzyskania z zaznaczonych";$("go").textContent=s?"Wyczyść "+size(s):"Wyczyść";$("go").disabled=busy||!s;ring(s);
   for(const i of items){i.cb.checked=sel.has(i.id)}}
 function tags(i){i.tg.replaceChildren();if(!i.safe)i.tg.append(el("span","tag","Zdecyduj sam"));if(i.running.length)i.tg.append(el("span","tag","Zamknij: "+names(i.running)))}
@@ -150,11 +163,11 @@ const under=(c,p)=>{c=c.toLowerCase();p=p.toLowerCase();return c!==p&&c.startsWi
 const picks=()=>[...P].filter(([p])=>!covered(p)),sizeOf=p=>{const e=by.get(p.toLowerCase());if(e)return e.size;const g=G.find(g=>g.copies.some(c=>c.path===p));return g?g.size:0},sumP=()=>picks().reduce((s,[p])=>s+sizeOf(p),0);
 function put(p,on,dup){if(on){for(const k of[...P.keys()])if(under(k,p))P.delete(k);P.set(p,dup)}else P.delete(p);refreshF()}
 let boxes=[];
-function refreshF(){$("legend").hidden=true;const has=!!E;$("again").textContent="Nowa analiza";$("again").hidden=!has;
+function refreshF(){if(tab===3)return refreshD();$("legend").hidden=true;const has=!!E;$("again").textContent="Nowa analiza";$("again").hidden=!has;
  if(!has){const t=drives.filter(d=>pickD.has(d.path)),T=t.reduce((s,d)=>s+d.total,0),F=t.reduce((s,d)=>s+d.free,0);$("big").textContent=size(T-F);$("sub").textContent="zajęte na wybranych dyskach";arc("c2",0,0);arc("c1",0,T?(T-F)/T:0);$("go").textContent="Analizuj wybrane dyski";$("go").disabled=busy||!t.length;return}
  const s=sumP(),T=drives.filter(d=>pickD.has(d.path)),used=T.reduce((a,d)=>a+d.total-d.free,0)||1;$("big").textContent=size(s);$("sub").textContent="zaznaczone";arc("c2",0,Math.min(1,s/used));arc("c1",Math.min(1,s/used),1-Math.min(1,s/used));
  $("go").textContent=s?`Do Kosza ${size(s)}`:"Przenieś do Kosza";$("go").disabled=busy||!s;for(const f of boxes)f()}
-function showTab(){for(const i of[0,1,2])$("t"+i).setAttribute("aria-selected",i===tab);if(!tab){view(cleanV);if(cleanV==="list")refresh();else{$("again").hidden=false;$("again").textContent="Analizuj ponownie";$("go").disabled=true;$("go").textContent="Wyczyść";$("big").textContent="–";$("sub").textContent="";$("legend").hidden=true}return}
+function showTab(){for(const i of[0,1,2,3])$("t"+i).setAttribute("aria-selected",i===tab);if(tab===3){if(D){view("desk");drawStage();refreshD()}else readDesk();return}if(!tab){if(cleanV==="msg")return scan();view(cleanV);if(cleanV==="list")refresh();else{$("again").hidden=false;$("again").textContent="Analizuj ponownie";$("go").disabled=true;$("go").textContent="Wyczyść";$("big").textContent="–";$("sub").textContent="";$("legend").hidden=true}return}
  if(!E){renderDrives();view("drv")}else{boxes=[];tab===1?renderBig():renderDup();view(tab===1?"big":"dup")}refreshF()}
 function renderDrives(){const V=$("vDrv");V.replaceChildren(el("h3",0,"Które dyski sprawdzić?"),el("p",0,"Szukam dużych plików i folderów, z których dawno nie korzystasz, oraz duplikatów od 10 MB. Pomijam foldery Windows i dane programów. Niczego nie zaznaczam za Ciebie. Na dyskach talerzowych analiza może potrwać kilka minut."));
  for(const d of drives){const r=el("label","drv"),c=el("input"),b=el("div","cap"),i=el("i");c.type="checkbox";c.checked=pickD.has(d.path);c.onchange=()=>{c.checked?pickD.add(d.path):pickD.delete(d.path);refreshF()};i.style.width=(d.total-d.free)/d.total*100+"%";b.append(i);r.append(c,el("div","name",`Dysk ${d.path.slice(0,2)}`+(d.label?` ${d.label}`:"")),el("div","num",`${size(d.free)} wolne z ${size(d.total)}`),b);V.append(r)}}
@@ -199,15 +212,99 @@ Object.assign(H,{reg(m){askReg(m.registry)},
  regdone(m){setBusy(false);const D=$("vDone"),x=el("div","res"),d=el("div",0,m.error?"Rejestr bez zmian":"Rejestr wyczyszczony");
   if(m.error)d.append(el("small",0,m.error));else{const s=m.removed.reduce((a,r)=>a+r.size,0);d.append(el("span","where",`Usunięto ${plural(m.removed.length,"wpis","wpisy","wpisów")}, ${kb(s)}. Kopia: ${m.backup}`));if(m.failed.length)d.append(el("small",0,"Windows nie pozwolił usunąć: "+m.failed.map(r=>r.label).join(", ")));const o=el("button","link","Pokaż kopię");o.onclick=()=>post({cmd:"backup"});d.append(o)}
   x.append(d);const h=D.querySelector("h3");if(h&&!D.hidden||doneShown){D.insertBefore(x,D.children[2]||null)}else D.replaceChildren(el("h3",0,"Gotowe"),x);doneShown=true;if(!tab)cleanV="done";view("done");if(!disk)return;$("mP").hidden=true}});
+
+/* Aktualizacje */
+let U=null;
+function upBar(t,go,news){$("upT").textContent=t;$("upGo").hidden=!go;$("upNews").hidden=!news;$("upGo").textContent=go||"";$("upNo").textContent=go?"Później":"Zamknij";$("upBar").hidden=false}
+Object.assign(H,{update(m){U=m;upBar(`Dostępna jest wersja ${m.version}.`,"Zaktualizuj",!!m.notes)},
+ updated(m){upBar(`Zaktualizowano do wersji ${m.version}.`)},
+ downloading(m){if(!busy)return;$("mP").firstChild.style.width=m.done/m.size*100+"%";$("mS").textContent=`${n1.format(m.done/2**20)} z ${n1.format(m.size/2**20)} MB`},
+ starting(){$("mT").textContent="Uruchamiam nową wersję";$("mS").textContent="Program zaraz otworzy się ponownie.";$("mP").hidden=$("stop").hidden=true},
+ updatefail(m){setBusy(false);U.fail=true;upBar(m.error+(m.error.includes("otychczasowa")?"":" Dalej działa dotychczasowa wersja."),"Spróbuj ponownie");showTab()}});
+$("upNo").onclick=()=>$("upBar").hidden=true;
+$("upGo").onclick=()=>{if(busy||!U)return;$("upBar").hidden=true;work("Pobieram wersję "+U.version);$("big").textContent=U.version;$("sub").textContent="nowa wersja";post({cmd:"update"})};
+$("upNews").onclick=()=>{if($("dlg").open)return;dm="";$("dT").textContent="Wersja "+U.version;$("dP").textContent="";const b=el("div","box");b.style.whiteSpace="pre-wrap";b.textContent=U.notes.replace(/\r/g,"").replace(/[*`#]/g,"").trim();const o=el("button","link","Otwórz na GitHubie");o.style.margin="0 0 14px";o.onclick=()=>post({cmd:"page"});$("dB").replaceChildren(b,o);$("yes").hidden=true;$("no").textContent="Zamknij";$("dlg").showModal();$("no").focus()};
+/* Pulpit */
+let D=null,DP=null,dCat={},dMode={},dRem=new Set(),dAfter=true,dFull=false,dCur=null,dN=null,nodes=new Map(),dGen=0;
+const PIC="http://pulpit.localhost/",CH='<svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5l4 4 4-4"/></svg>',RM="usuń";
+const catOf=i=>dRem.has(i.path)?RM:dCat[i.path]||i.cat,removable=i=>i.own||i.public&&D.admin,fixed=i=>!i.own&&!i.public;
+function readDesk(){dN=null;setBusy(true);$("legend").hidden=true;arc("c2",0,.22);arc("c1",0,0);$("big").textContent="…";$("sub").textContent="Odczytuję pulpit";$("mT").textContent="Odczytuję pulpit";$("mS").textContent="Na razie tylko sprawdzam. Niczego nie przenoszę.";$("mP").hidden=$("stop").hidden=true;view("msg");post({cmd:"desk"})}
+let dLay={cats:{},icons:{}},dWhole=true,drag=null,dMoved=0;
+const dArgs=()=>({cats:dCat,modes:dMode,remove:[...dRem],layout:dLay});
+function replan(){post({cmd:"deskplan",...dArgs()})}
+function shuffle(scatter){dAfter=true;post({cmd:"deskrandom",...dArgs(),scatter,seed:Math.floor(Math.random()*2**48)+1})}
+const together=c=>dWhole?DP.cells.filter(x=>x.cat===c.cat):[c],scaleOf=()=>$("dStage").clientWidth/D.screen.w;
+function grab(e,path){e.onpointerdown=v=>{const c=DP&&DP.cells.find(c=>c.path===path);if(!c||!dAfter||v.button)return;v.preventDefault();e.setPointerCapture(v.pointerId);drag={c,x:v.clientX,y:v.clientY,all:together(c),on:false}};
+ e.onpointermove=v=>{if(!drag)return;const k=scaleOf(),x=(v.clientX-drag.x)/k,y=(v.clientY-drag.y)/k;if(!drag.on&&Math.hypot(v.clientX-drag.x,v.clientY-drag.y)<5)return;drag.on=true;drag.dx=x;drag.dy=y;for(const c of drag.all){const n=nodes.get(c.path);n.classList.add("drag");put3(n,c.x+x,c.y+y)}};
+ e.onpointerup=()=>{const d=drag;drag=null;if(!d||!d.on)return;dMoved=Date.now();for(const c of d.all)nodes.get(c.path)?.classList.remove("drag");const s=D.screen;drop(d.c,Math.round(d.dx/s.sx),Math.round(d.dy/s.sy))};
+ e.onpointercancel=()=>{const d=drag;drag=null;if(d)for(const c of d.all)nodes.get(c.path)?.classList.remove("drag");paint()};
+ e.onmouseenter=()=>{const c=dAfter&&dWhole&&!drag&&DP&&DP.cells.find(c=>c.path===path);if(c)for(const x of together(c))nodes.get(x.path)?.classList.add("hot")};e.onmouseleave=()=>{for(const n of nodes.values())n.classList.remove("hot")}}
+/* Upuszczenie: przesuwa kategorię z zachowaniem kształtu albo jedną ikonę. */
+function drop(c,dc,dr){if(!dc&&!dr)return paint();const L={cats:{...dLay.cats},icons:{...dLay.icons}},key=p=>p.toLowerCase();
+ if(!dWhole){L.icons[key(c.path)]=[c.c+dc,c.r+dr];L.first=c.path}
+ else{const all=DP.cells.filter(x=>x.cat===c.cat),own=all.filter(x=>!L.icons[key(x.path)]);for(const x of all)if(L.icons[key(x.path)])L.icons[key(x.path)]=[x.c+dc,x.r+dr];
+  if(own.length){const C=own.map(x=>x.c),R=own.map(x=>x.r),r=Math.min(...R);L.cats[c.cat]=[Math.min(...C)+dc,r+dr,Math.max(...R)-r+1]}L.first=c.cat}
+ dLay=L;replan()}
+function refreshD(){$("legend").hidden=true;$("again").textContent="Odśwież";$("again").hidden=false;$("go").textContent="Uporządkuj pulpit";$("go").disabled=busy||!DP||!!DP.over;if(!DP||!D){$("big").textContent="–";$("sub").textContent="";return}
+ const a=DP.cells.length+DP.over,n=D.icons.length;$("big").textContent=n0.format(a);$("sub").textContent=`${plural(a,"ikona","ikony","ikon").replace(/^\S+ /,"")} po porządkach, teraz ${n0.format(n)}`;arc("c2",0,Math.min(1,a/n));arc("c1",Math.min(1,a/n),Math.max(0,1-a/n))}
+function mkIcon(src,name){const s=D.screen,e=el("div","ic"),i=el("img"),t=el("span",0,name);e.style.width=s.sx-4+"px";i.width=i.height=s.icon;i.style.cssText=`width:${s.icon}px;height:${s.icon}px`;i.onerror=()=>i.style.visibility="hidden";i.src=src;i.alt="";e.style.fontSize=Math.round(s.icon/4)+"px";e.append(i,t);e.title=name;return e}
+function put3(e,x,y,off,small){const s=D.screen;e.style.transform=`translate(${x-s.x-(s.sx-s.icon)/2}px,${y-s.y-2}px)`+(small?" scale(.3)":"");e.classList.toggle("off",!!off)}
+function drawStage(){const L=$("dStage"),s=D.screen,k=dFull?Math.min(innerWidth/s.w,innerHeight/s.h):$("dSay").clientWidth/s.w,w=L.firstChild;L.classList.toggle("full",dFull);$("dShade").hidden=$("dClose").hidden=!dFull;L.style.width=s.w*k+"px";L.style.height=s.h*k+"px";w.style.width=s.w+"px";w.style.height=s.h+"px";w.style.transform=`scale(${k})`}
+function fillStage(){const s=D.screen,w=$("dStage").firstChild,fit=D.wall.fit;w.replaceChildren();nodes.clear();
+ $("dStage").style.backgroundImage=`url("${PIC}wall/${dGen}")`;$("dStage").style.backgroundSize={2:"100% 100%",3:"contain"}[fit]||"cover";
+ const tb=(x,y,W,H)=>{if(W>0&&H>0){const t=el("div","tb");t.style.cssText=`left:${x}px;top:${y}px;width:${W}px;height:${H}px`;w.append(t)}},l=s.wx-s.x,t=s.wy-s.y;tb(0,t+s.wh,s.w,s.h-t-s.wh);tb(0,0,s.w,t);tb(0,0,l,s.h);tb(l+s.ww,0,s.w-l-s.ww,s.h);
+ D.icons.forEach((i,n)=>{const e=mkIcon(`${PIC}icon/${dGen}/${n}`,i.name);i.n=n;e.onclick=()=>{if(Date.now()-dMoved<300)return;dCur=i;pickBar();paint()};grab(e,i.path);nodes.set(i.path,e);w.append(e)})}
+function paint(){if(!DP)return;const w=$("dStage").firstChild,at=new Map(DP.cells.map(c=>[c.path,c])),mv=new Map(DP.moves);
+ for(const e of w.querySelectorAll(".new"))if(!at.has(e.p)){nodes.delete(e.p);e.remove()}
+ for(const c of DP.cells)if(c.folder&&!nodes.has(c.path)){const e=mkIcon(PIC+"folder/0/0",c.name);e.classList.add("new");e.p=c.path;grab(e,c.path);nodes.set(c.path,e);w.append(e)}
+ for(const c of DP.cells)if(c.folder){const e=nodes.get(c.path);e.title=`${c.name}: ${plural(c.count,"plik","pliki","plików")} z pulpitu`;put3(e,c.x,c.y,e.p&&!dAfter)}
+ for(const i of D.icons){const e=nodes.get(i.path),c=at.get(i.path),f=at.get(mv.get(i.path));e.classList.toggle("cur",dCur===i);if(!dAfter)put3(e,i.x,i.y);else if(c)put3(e,c.x,c.y);else if(f)put3(e,f.x,f.y,1,1);else put3(e,i.x,i.y,1,1)}
+ $("dStage").classList.toggle("now",!dAfter);$("dNow").setAttribute("aria-pressed",!dAfter);$("dPo").setAttribute("aria-pressed",dAfter)}
+function catSel(i,after){const s=el("select");s.setAttribute("aria-label","Kategoria: "+i.name);for(const c of D.cats)s.append(new Option(c,c));if(removable(i))s.append(new Option("Usuń z pulpitu",RM));s.value=catOf(i);s.disabled=fixed(i);
+ s.onchange=()=>{if(s.value===RM)dRem.add(i.path);else{dRem.delete(i.path);dCat[i.path]=s.value}replan();after&&after()};return s}
+function pickBar(){const B=$("dPick");B.replaceChildren();if(!dCur){B.append(el("div",0,"Przeciągnij ikony tam, gdzie chcesz. Kliknij ikonę, żeby zmienić jej kategorię."));return}
+ const d=el("div");d.append(el("b",0,dCur.name));if(dCur.target)d.append(el("span","where",dCur.target));B.append(d,catSel(dCur,()=>{listCats();issues()}))}
+function toggleRem(i,on){if(on)dRem.add(i.path);else{dRem.delete(i.path);dCat[i.path]=dCat[i.path]||i.cat}replan();pickBar();listCats()}
+function issues(){const B=$("dIss"),v=D.icons.filter(i=>i.broken||i.dup);B.replaceChildren();if(!v.length)return;B.append(el("h2",0,"Zepsute i podwójne skróty"));const b=el("div","item");
+ for(const i of v){const l=el("label","copy"),c=el("input"),t=el("div",0,i.name);c.type="checkbox";c.checked=dRem.has(i.path);c.disabled=!removable(i);c.onchange=()=>toggleRem(i,c.checked);
+  t.append(el("span","where",(i.broken?"Nie działa, bo nie ma już: "+i.target:`Prowadzi do tego samego co „${i.dup}”`)+(removable(i)?"":". Usunięcie wymaga administratora")));const m=el("img");m.src=`${PIC}icon/${dGen}/${i.n}`;m.alt="";l.append(c,t,m);b.append(l)}
+ b.firstChild.style.paddingTop="12px";b.lastChild.style.paddingBottom="12px";B.append(b)}
+let openC=new Set();
+function listCats(){const B=$("dCats");B.replaceChildren(el("h2",0,"Kategorie"));
+ for(const c of [...D.cats,RM]){const v=D.icons.filter(i=>catOf(i)===c);if(!v.length)continue;v.sort((a,b)=>a.name.localeCompare(b.name,"pl"));const r=el("div","item"),h=el("div","cath"),n=el("div","name",c===RM?"Do usunięcia z pulpitu":c),b=el("button"),k=el("div");
+  n.append(el("span","where",plural(v.length,"rzecz","rzeczy","rzeczy")+(c===RM?". Trafią do kopii, z której można je przywrócić":"")));h.append(n);
+  if(c===RM||!v.some(i=>i.own))h.append(el("span"));else{const s=el("select");s.setAttribute("aria-label","Gdzie trzymać: "+c);s.append(new Option("Na pulpicie","0"),new Option("W folderze","1"));s.value=dMode[c]?"1":"0";s.onchange=()=>{dMode[c]=s.value==="1";replan()};h.append(s)}
+  b.innerHTML=CH;b.setAttribute("aria-label","Pokaż: "+c);h.append(b);r.append(h,k);const fill=()=>{k.replaceChildren();if(!openC.has(c))return;for(const i of v){const q=el("div","copy"),m=el("img"),t=el("div",0,i.name);q.style.cursor="default";q.style.gridTemplateColumns="24px 1fr auto";m.src=`${PIC}icon/${dGen}/${i.n}`;m.alt="";t.style.overflowWrap="anywhere";q.append(m,t,catSel(i,()=>{listCats();issues();pickBar()}));k.append(q)}};
+  b.onclick=()=>{openC.has(c)?openC.delete(c):openC.add(c);b.setAttribute("aria-expanded",openC.has(c));fill()};b.setAttribute("aria-expanded",openC.has(c));fill();
+  h.onmouseenter=()=>v.forEach(i=>nodes.get(i.path)?.classList.add("hot"));h.onmouseleave=()=>v.forEach(i=>nodes.get(i.path)?.classList.remove("hot"));B.append(r)}}
+function sayDesk(){const B=$("dSay");B.replaceChildren();const say=(t,x,bad)=>{const e=el("div","say"+(bad?" bad":""));e.append(el("b",0,t));if(x)e.append(el("span",0,x));B.append(e);return e};
+ if(dN){if(dN.error)say("Nie wszystko się udało",dN.error,1);else{const n=[];if(dN.moved)n.push((dN.done==="undo"?"Wróciło na pulpit: ":"W folderach: ")+n0.format(dN.moved));if(dN.removed)n.push((dN.done==="undo"?"Przywrócone usunięte: ":"Usunięte z pulpitu, są w kopii: ")+n0.format(dN.removed));
+   if(dN.done==="apply"&&dN.placed<dN.want)n.push(`Windows nie ustawił ${plural(dN.want-dN.placed,"ikony","ikon","ikon")}`);say({apply:"Pulpit uporządkowany",undo:"Przywróciłem poprzedni pulpit",restore:`Przywróciłem „${dN.name}”`}[dN.done],n.join(". "));
+   if(dN.failed.length)say("Zostało bez zmian",dN.failed.map(f=>f[0]+": "+f[1]).join(". "),1)}}
+ if(D&&D.screen.hidden)say("Ikony pulpitu są ukryte","Włączysz je, klikając pulpit prawym przyciskiem: Widok, Pokaż ikony pulpitu.",1);
+ if(DP&&DP.over)say(`Nie mieści się ${plural(DP.over,"ikona","ikony","ikon")}`,"Wybierz „W folderze” przy kolejnej kategorii.",1)}
+Object.assign(H,{desk(m){setBusy(false);dN=m.note;if(m.error){D=null;DP=null;$("mT").textContent="Nie udało się odczytać pulpitu";$("mS").textContent=m.error;$("mP").hidden=$("stop").hidden=true;view("msg");refreshD();return}
+  D=m;D.gen=++dGen;DP=null;dCat={};dMode=m.modes;dLay=m.layout;dCur=null;dAfter=!(dN&&dN.done);dRem=new Set(dN&&dN.done==="undo"||dN&&dN.done==="restore"?[]:m.icons.filter(i=>(i.broken||i.dup)&&removable(i)).map(i=>i.path));$("dUndo").hidden=!m.backups.length;
+  view("desk");fillStage();drawStage();pickBar();issues();listCats();sayDesk();$("vDeskL").scrollTop=0;refreshD();replan()},
+ deskplan(m){DP=m;dLay={...m.layout};if(tab!==3||!D)return;paint();sayDesk();refreshD()}});
+function askDesk(){dm="desk";const B=$("dB"),b=el("div","box"),put=(t,n)=>{const d=el("div");d.append(el("span",0,t),el("span","num",n0.format(n)));b.append(d)},f=DP.cells.filter(c=>c.folder);put("Ikony ustawione kategoriami",DP.cells.length);for(const c of f)put(`Do folderu ${c.name}`,c.count);if(DP.remove.length)put("Usunięte z pulpitu, z kopią",DP.remove.length);B.replaceChildren(b);
+ if(DP.remove.length){const w=el("div","box warn");w.append(el("strong",0,"Zniknie z pulpitu"));for(const p of DP.remove){const d=el("div");d.append(el("span",0,base(p)));w.append(d)}B.append(w)}
+ $("dT").textContent="Uporządkować pulpit?";$("dP").textContent="Najpierw zapiszę kopię układu i usuwanych rzeczy. Wszystko cofniesz jednym przyciskiem."+(DP.moves.length?" Program, który zapamiętał ścieżkę do przenoszonego pliku, może go potem nie znaleźć.":"");$("yes").textContent="Uporządkuj";$("yes").disabled=false;$("dlg").showModal();$("no").focus()}
+function askUndo(){dm="";const B=$("dB");B.replaceChildren();$("dT").textContent="Kopie pulpitu";$("dP").textContent="Przywracam pliki na pulpit i ikony na dawne miejsca. Cały pulpit można przywrócić z najnowszej kopii, a pojedyncze rzeczy z każdej.";
+ D.backups.forEach((k,n)=>{const b=el("div","box"),h=el("div"),t=k.id.replace(/^(\d+)-(\d+)-(\d+) (\d+)-(\d+).*/,"$3.$2.$1, $4:$5");h.append(el("span",0,t));h.firstChild.style.color="var(--text)";if(!n){const o=el("button","link","Przywróć cały pulpit");o.style.margin=0;o.onclick=()=>{$("dlg").close();work("Przywracam pulpit");$("mP").hidden=$("stop").hidden=true;post({cmd:"deskundo",id:k.id})};h.append(o)}b.append(h);
+  for(const p of k.removed){const d=el("div"),o=el("button","link","Przywróć");o.style.margin=0;o.onclick=()=>{$("dlg").close();setBusy(true);post({cmd:"deskrestore",id:k.id,path:p})};d.append(el("span",0,base(p)),o);b.append(d)}B.append(b)});
+ const o=el("button","link","Pokaż folder z kopiami");o.style.margin="0 0 14px";o.onclick=()=>post({cmd:"deskcopies"});B.append(o);$("yes").hidden=true;$("no").textContent="Zamknij";$("dlg").showModal();$("no").focus()}
+$("dNow").onclick=()=>{dAfter=false;paint()};$("dPo").onclick=()=>{dAfter=true;paint()};$("dBig").onclick=()=>{dFull=true;drawStage()};$("dClose").onclick=()=>{dFull=false;drawStage()};
+$("dUndo").onclick=askUndo;$("rnC").onclick=()=>shuffle(false);$("rnA").onclick=()=>shuffle(true);$("rn0").onclick=()=>{dAfter=true;dLay={cats:{},icons:{}};replan()};for(const[id,v]of[["dgC",true],["dgI",false]])$(id).onclick=()=>{dWhole=v;$("dgC").setAttribute("aria-pressed",v);$("dgI").setAttribute("aria-pressed",!v)};$("t3").onclick=()=>{tab=3;showTab()};addEventListener("resize",()=>{if(D&&tab===3)drawStage()});addEventListener("keydown",e=>{if(e.key==="Escape"&&dFull){dFull=false;drawStage()}});
 let doneShown=false;
 window.__on=m=>H[m.type]&&H[m.type](m);
-$("go").onclick=()=>!tab?post({cmd:"running"}):E?askMove():find();$("no").onclick=()=>$("dlg").close();
-$("dlg").addEventListener("close",()=>{if(dm==="reg")post({cmd:"regskip"});dm="";$("no").textContent="Anuluj"});
+$("go").onclick=()=>tab===3?askDesk():!tab?post({cmd:"running"}):E?askMove():find();$("no").onclick=()=>$("dlg").close();
+$("dlg").addEventListener("close",()=>{if(dm==="reg")post({cmd:"regskip"});dm="";$("no").textContent="Anuluj";$("yes").hidden=false});
 $("safe").onclick=()=>askSafe();
-$("yes").onclick=()=>{const dm0=dm;dm="";$("dlg").close();dm=dm0;if(dm==="reg"){dm="";if(R.some(r=>r.admin)&&!admin){post({cmd:"admin",reg:true});return}const p=[...R.on].map(r=>[r.key,r.value]);setBusy(true);post({cmd:"regclean",picks:p});return}if(dm==="safe"&&!admin){post({cmd:"admin",safe:true});return}if(dm==="safe"||dm==="normal"){work("Przygotowuję restart");$("mP").hidden=$("stop").hidden=true;post({cmd:dm});return}if(dm!=="clean"&&dm!=="move")return;if(dm==="move"){const p=picks();work("Przenoszę do Kosza");post({cmd:"recycle",picks:p});return}const ids=chosen().filter(i=>!i.running.length).map(i=>i.id);work("Czyszczę dysk");post({cmd:"clean",ids})};
+$("yes").onclick=()=>{const dm0=dm;dm="";$("dlg").close();dm=dm0;if(dm==="reg"){dm="";if(R.some(r=>r.admin)&&!admin){post({cmd:"admin",reg:true});return}const p=[...R.on].map(r=>[r.key,r.value]);setBusy(true);post({cmd:"regclean",picks:p});return}if(dm==="safe"&&!admin){post({cmd:"admin",safe:true});return}if(dm==="safe"||dm==="normal"){work("Przygotowuję restart");$("mP").hidden=$("stop").hidden=true;post({cmd:dm});return}if(dm==="desk"){const o={cmd:"deskapply",...dArgs()};work("Porządkuję pulpit");$("mP").hidden=$("stop").hidden=true;$("big").textContent="…";$("sub").textContent="";post(o);return}if(dm!=="clean"&&dm!=="move")return;if(dm==="move"){const p=picks();work("Przenoszę do Kosza");post({cmd:"recycle",picks:p});return}const ids=chosen().filter(i=>!i.running.length).map(i=>i.id);work("Czyszczę dysk");post({cmd:"clean",ids})};
 [0,1,2].forEach(i=>$("t"+i).onclick=()=>{tab=i;showTab()});$("age").onchange=$("min").onchange=()=>{P.clear();showTab()};
 $("stop").onclick=()=>{$("stop").disabled=true;$("mT").textContent="Zatrzymuję";post({cmd:"stop"})};
-$("again").onclick=()=>{if(!tab)return scan();E=null;P.clear();showTab()};$("admin").onclick=()=>post({cmd:"admin"});
+$("again").onclick=()=>{if(tab===3)return readDesk();if(!tab)return scan();E=null;P.clear();showTab()};$("admin").onclick=()=>post({cmd:"admin"});
 $("selRec").onclick=()=>pick(i=>i.safe);$("selAll").onclick=()=>pick(()=>true);$("selNone").onclick=()=>pick(()=>false);
-addEventListener("contextmenu",e=>e.preventDefault());scan();
+addEventListener("contextmenu",e=>e.preventDefault());post({cmd:"hello"});scan();
 </script></body></html>
